@@ -97,6 +97,12 @@
       композитора: idle → dispatch не вызывается → смерть wl_display не замечает).
       Грабли шима — `ws-egl/README.md`; косметика: QML на логических пикселях (DPR=3.2),
       текст шире кнопок — TODO.
+- [x] **qtbase пересобран с vulkan ON — стаб удалён (05.12, ночь).** Gui экспортирует
+      397 vulkan-символов (`QRhiVulkanInitParams::preferredInstanceExtensions` на месте),
+      ABI совпал с пребилдом Quick — `libqt-vulkan-abi-stub.so` удалён из сборки, деплоя
+      и устройства. Гибридный Qt больше не требует ни одного стаба. Попутно: vulkan-server
+      плагин qtbase при GLES не знает `GL_RGBA8` — in-tree дефайн 0x80E1. Рендер остаётся
+      OpenGL (wayland-egl); регрессия на панели отсутствует (`menu-vulkan-gui.png`).
 - [~] **hypr-menu GPU-рендер (05.12, вечер): работает по записи панели; глазами на экране и тапами НЕ проверено.**
       Клиентская стена — сам драйвер: единственный железный путь Qt 6.10 — `wayland-egl`, требует EGL-платформу
       Wayland, которой у PowerVR Android EGL нет (только `EGL_KHR_platform_android`). Решение (архитектуру не менял):

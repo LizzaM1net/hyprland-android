@@ -8,11 +8,8 @@ Q=/data/local/tmp/qmlshell
 
 export XDG_RUNTIME_DIR="$R/run"
 export WAYLAND_DISPLAY=wayland-1
-# Свой Gui (wayland ON, vulkan OFF) первым: WaylandClient требует
-# QNativeInterface::QWaylandApplication. Quick из qmlshell требует vulkan-символы
-# Gui — их даёт libqt-vulkan-abi-stub.so (см. vulkan_abi_stub.cpp).
+# Свой Gui (wayland ON, vulkan ON — совместим с пребилдом Quick) первым в пути
 export LD_LIBRARY_PATH="$R/lib/wsegl:$R/qt/lib:$Q/lib:$R/lib"
-export LD_PRELOAD="$R/qt/lib/libqt-vulkan-abi-stub.so"
 # ws-egl: каталог ws-модуля шима (вендор грузится через системный libEGL сам)
 export HYBRIS_EGLPLATFORM_DIR="$R/lib/wsegl"
 export HYPR_WS_LOG="${HYPR_WS_LOG:-0}"

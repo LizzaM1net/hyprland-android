@@ -86,6 +86,11 @@ ws-egl шим (собранный из libhybris, `../ws-egl/`) закрыл д�
 - [ ] тап-проверка кнопок на устройстве (ввод: wl_seat → QMouseEvent)
 - [ ] QML под DPR (стоковый QPA даёт логические пиксели, QML писан под физические — текст шире кнопок)
 - [ ] скрин через `AQUAMARINE_FRAME_DUMP`
-- [ ] qtbase-android-wayland пересобрать с `-DFEATURE_vulkan=ON` (NDK headers/libvulkan есть) и убрать `libqt-vulkan-abi-stub.so`
+- [x] **qtbase пересобран с `-DFEATURE_vulkan=ON` (05.12, ночь) — `libqt-vulkan-abi-stub.so` удалён.**
+      ABI Gui теперь совпадает с пребилдом Quick (397 vulkan-символов, включая
+      `QRhiVulkanInitParams::preferredInstanceExtensions`). Попутный баг qtbase:
+      vulkan-server plugin при GLES не знает `GL_RGBA8` — in-tree дефайн
+      (фикс в дереве, в git только справка). Рендер по-прежнему OpenGL (wayland-egl),
+      vulkan-флаг нужен только для ABI.
 
 Разбор падения и ABI/плагинов: [`docs/hypr-menu.md`](../docs/hypr-menu.md), [`docs/qt-android-standalone.md`](../docs/qt-android-standalone.md).

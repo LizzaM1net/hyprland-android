@@ -12,8 +12,7 @@ R=/data/local/tmp/hypr
 
 adb shell "su -c 'mkdir -p $R/menu/fonts $R/qt/lib $R/qt/plugins/platforms $R/lib/wsegl'"
 
-# WaylandClient + wayland QPA/shell/graphics-integration/decoration плагины
-# (Gui/Quick берём из qmlshell — там vulkan-ABI совпадает с Quick)
+# WaylandClient + wayland QPA/shell/graphics-integration/decoration плагины + Gui/Core
 adb push "$QT_WAYLAND/lib/"libQt6*_arm64-v8a.so "$R/qt/lib/" >/dev/null
 for plug in platforms wayland-shell-integration wayland-graphics-integration-client wayland-decoration-client; do
   [ -d "$QT_WAYLAND/plugins/$plug" ] || continue
@@ -26,10 +25,8 @@ adb push "$(dirname "$HERE")/build/ws-egl/libEGLws.so" "$(dirname "$HERE")/build
 
 # пребилд-модули QML (QtQml/QtQuick) уже на устройстве в /data/local/tmp/qmlshell — переиспользуем
 
-# vulkan-ABI заглушка для пребилда Quick (наш Gui собран без vulkan)
-STUB="$HERE/build/libqt-vulkan-abi-stub.so"
-[ -f "$STUB" ] || STUB="$HERE/build/libqt-vulkan-abi-stub_arm64-v8a.so"
-adb push "$STUB" "$R/qt/lib/libqt-vulkan-abi-stub.so" >/dev/null
+# старый стаб больше не нужен (Gui теперь vulkan ON)
+adb shell "su -c 'rm -f $R/qt/lib/libqt-vulkan-abi-stub.so'"
 
 # приложение + QML + обёртка + шрифты (Roboto для кириллицы + NotoColorEmoji для иконок)
 adb push "$HERE/build/hypr-menu" "$R/menu/hypr-menu" >/dev/null

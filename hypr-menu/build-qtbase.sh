@@ -39,7 +39,7 @@ cd "$BUILD"
   -DINPUT_libb2=no \
   -DINPUT_brotli=no \
   -DINPUT_libudev=no \
-  -DFEATURE_vulkan=OFF \
+  -DFEATURE_vulkan=ON \
   -DPKG_CONFIG_EXECUTABLE="$PKG_CONFIG" \
   -DWaylandScanner_EXECUTABLE="$HERE/out/host/bin/wayland-scanner" \
   -DQT_FIND_ALL_PACKAGES_ALWAYS=ON \
