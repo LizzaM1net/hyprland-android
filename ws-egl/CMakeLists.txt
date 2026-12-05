@@ -106,6 +106,35 @@ target_link_libraries(wsegl-probe PRIVATE
     "${HYPR_PREFIX}/lib/libwayland-egl.so"
     GLESv3)
 
+# --- tear-egl: тот же GPU-путь, диагональная полоса, без Qt
+add_executable(tear-egl
+    test/tear-egl.cpp
+    "${PROTO_GEN_DIR}/xdg-shell-client-protocol.h"
+    "${PROTO_GEN_DIR}/xdg-shell-protocol.c")
+set_target_properties(tear-egl PROPERTIES CXX_STANDARD 17)
+target_include_directories(tear-egl PRIVATE "${PROTO_GEN_DIR}" "${HYPR_PREFIX}/include")
+target_link_options(tear-egl PRIVATE "-Wl,--no-as-needed")
+target_link_libraries(tear-egl PRIVATE
+    "${CMAKE_CURRENT_BINARY_DIR}/libEGLws.so"
+    "${HYPR_PREFIX}/lib/libwayland-client.so"
+    "${HYPR_PREFIX}/lib/libwayland-egl.so"
+    GLESv3
+    m)
+add_dependencies(tear-egl EGLws)
+
+# --- tear-shm: wl_shm, без Qt и без EGL (исключает ws-egl)
+add_executable(tear-shm
+    test/tear-shm.c
+    "${PROTO_GEN_DIR}/xdg-shell-client-protocol.h"
+    "${PROTO_GEN_DIR}/xdg-shell-protocol.c")
+set_target_properties(tear-shm PROPERTIES C_STANDARD 11)
+target_include_directories(tear-shm PRIVATE "${PROTO_GEN_DIR}" "${HYPR_PREFIX}/include")
+target_compile_definitions(tear-shm PRIVATE _GNU_SOURCE)
+target_link_options(tear-shm PRIVATE "-Wl,--no-as-needed")
+target_link_libraries(tear-shm PRIVATE
+    "${HYPR_PREFIX}/lib/libwayland-client.so"
+    m)
+
 # --- libEGLws.so (EGL-обёртка) -------------------------------------------------
 # Имя НЕ libEGL.so: системный libGLESv3.so имеет DT_NEEDED libEGL.so (фреймворк),
 # и при LD_LIBRARY_PATH-тени обёртка перехватила бы его разрешение — CANNOT LINK.

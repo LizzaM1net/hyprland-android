@@ -6,6 +6,7 @@
 /build/
 /out/
 /hypr-menu/build/
+/hypr-vsync/build/
 /app-launcher/build/
 
 # Run logs, device dumps, screen recordings (docs embed their screenshots in docs/img/)

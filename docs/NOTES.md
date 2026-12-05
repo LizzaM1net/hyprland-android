@@ -113,6 +113,24 @@
       тап по «Отмена» — down+up, клик, Qt.quit(), меню закрылось чисто.
       Наблюдение: digitizer даёт ghost-слот (slot0+slot1 на один тап) — пока не мешает.
       «0 реакции» при пост-таповых тыках — это уже закрытое меню/пустой десктоп (обоев нет).
+- [x] **формат свопчейна (06.12): тиринг + застывший кадр после выхода из меню.** Аллокатор
+      молча подменял XRGB8888 (первый формат Hyprland `trySetFormat`) на RGBX AHB и отдавал
+      fourcc XBGR8888. `ensureBufferPresent` видел mismatch на каждом кадре, `next()+rollback()`
+      ставил в commit СЛЕДУЮЩИЙ слот свопчейна, а не только что нарисованный: в scanout уходил
+      старый буфер, а GL писал в тот, что уже на панели → горизонтальный разрыв (spinner «телепортируется»,
+      верх/низ разные кадры). На VFR последний PAGE_FLIP после Qt.quit() нёс соседний слот с меню —
+      процесс мёртв, картинка жива. Фикс: аллокатор отказывает в XRGB/ARGB (только ABGR/XBGR/RGB565
+      1:1); Hyprland проваливает test на XRGB и берёт XBGR. Workaround `damageEntire+scheduleFrame`
+      в ensureBufferPresent откатан (он как раз крутил этот mismatch каждый кадр).
+- [x] **vsync/тир панели (06.12): GPU PAGE_FLIP без ожидания fence.** После фикса формата линия
+      в hypr-vsync всё ещё ломалась ступенькой — и на Qt, и на tear-egl (wayland-egl без Qt),
+      и на tear-shm (wl_shm, без EGL). Значит композитор: `drmModePageFlip` у vs-drm не ждёт
+      implicit GEM-fence у AHardwareBuffer, панель читает буфер, пока GPU его ещё пишет.
+      Фикс: `glFinish()` в `GLRenderer::endRender` на Android перед commit; бэкенд дополнительно
+      `poll()` native fence fd, если Hyprland его выставил. Линия ровная. Цена: tear-egl
+      ~120 → ~84 FPS (`glFinish` сериализует CPU/GPU). Дальше — ждать только fence, без glFinish.
+      Клиенты: `hypr-vsync/` (Qt, градиент + полоса + FPS), `ws-egl/test/tear-{egl,shm}`.
+      Запись кадров: `scripts/vsync-record.sh` (нужен `AQ_PANEL_RECORD` у Hyprland).
 - [x] **qtbase пересобран с vulkan ON — стаб удалён (05.12, ночь).** Gui экспортирует
       397 vulkan-символов (`QRhiVulkanInitParams::preferredInstanceExtensions` на месте),
       ABI совпал с пребилдом Quick — `libqt-vulkan-abi-stub.so` удалён из сборки, деплоя

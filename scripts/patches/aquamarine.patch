@@ -332,10 +332,10 @@ index bd55c7c..926ebbc 100644
      enum eBackendGPUDriver : uint32_t {
 diff --git a/src/allocator/Android.cpp b/src/allocator/Android.cpp
 new file mode 100644
-index 0000000..c161b19
+index 0000000..1c9d892
 --- /dev/null
 +++ b/src/allocator/Android.cpp
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,222 @@
 +#include <aquamarine/allocator/Android.hpp>
 +#include <aquamarine/backend/Backend.hpp>
 +#include <android/hardware_buffer.h>
@@ -367,15 +367,16 @@ index 0000000..c161b19
 +
 +static const native_handle_t* (*getNativeHandleFn)(AHardwareBuffer*) = nullptr;
 +
-+// Публичный AHardwareBuffer_allocate принимает только форматы из NDK-перечисления: BGRA/RGBX-BGR (HAL 5/6)
-+// возвращают EINVAL. Поэтому всё, кроме RGBA/RGBX, выделяем как RGBA/RGBX, а consumers получают настоящий
-+// fourcc выделенного буфера (attrs.format) — рендерер и KMS работают с ним.
-+static uint32_t ahbFormatFromDrm(uint32_t drm) {
++// NDK AHardwareBuffer_allocate принимает только ABGR/XBGR/RGB565 (RGBA/RGBX/RGB565 в памяти).
++// XRGB/ARGB нельзя подменить RGBX/RGBA: fourcc буфера тогда не совпадает с запрошенным, Hyprland в
++// ensureBufferPresent считает формат «чужим» и подставляет СЛЕДУЮЩИЙ слот свопчейна вместо
++// только что нарисованного кадра → тиринг и застывшее последнее окно на VFR.
++static bool ahbFormatFromDrm(uint32_t drm, uint32_t* ahb) {
 +    switch (drm) {
-+        case DRM_FORMAT_XBGR8888: return AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM; // память R,G,B,X
-+        case DRM_FORMAT_XRGB8888: return AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM;
-+        case DRM_FORMAT_RGB565: return AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM;
-+        default: return AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM; // ABGR8888/ARGB8888 и всё остальное
++        case DRM_FORMAT_ABGR8888: *ahb = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM; return true;
++        case DRM_FORMAT_XBGR8888: *ahb = AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM; return true;
++        case DRM_FORMAT_RGB565:   *ahb = AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM;   return true;
++        default: return false;
 +    }
 +}
 +
@@ -392,7 +393,11 @@ index 0000000..c161b19
 +        return;
 +
 +    uint32_t drmFormat = params.format != DRM_FORMAT_INVALID ? params.format : DRM_FORMAT_ABGR8888;
-+    uint32_t ahbFormat = ahbFormatFromDrm(drmFormat);
++    uint32_t ahbFormat = 0;
++    if (!ahbFormatFromDrm(drmFormat, &ahbFormat)) {
++        fprintf(stderr, "aquamarine/android: refusing DRM fourcc 0x%x — gralloc cannot allocate this format exactly (need ABGR8888/XBGR8888/RGB565)\n", drmFormat);
++        return;
++    }
 +
 +    AHardwareBuffer_Desc d = {};
 +    d.width  = static_cast<uint32_t>(params.size.x);
@@ -430,9 +435,17 @@ index 0000000..c161b19
 +        return;
 +    }
 +
++    const uint32_t gotFormat = drmFormatFromAhb(real.format);
++    if (gotFormat != drmFormat) {
++        fprintf(stderr, "aquamarine/android: gralloc gave fourcc 0x%x, requested 0x%x — dropping buffer\n", gotFormat, drmFormat);
++        AHardwareBuffer_release(ahb);
++        ahb = nullptr;
++        return;
++    }
++
 +    attrs.success   = true;
 +    attrs.size      = {(double)real.width, (double)real.height};
-+    attrs.format    = drmFormatFromAhb(real.format);
++    attrs.format    = gotFormat;
 +    attrs.modifier  = DRM_FORMAT_MOD_LINEAR;
 +    attrs.planes    = 1;
 +    attrs.offsets[0] = 0;
@@ -654,10 +667,10 @@ index dbd7147..4dc4225 100644
  // Yoinked from wlroots, render/allocator/allocator.c
 diff --git a/src/backend/android/Android.cpp b/src/backend/android/Android.cpp
 new file mode 100644
-index 0000000..1d17960
+index 0000000..65042ff
 --- /dev/null
 +++ b/src/backend/android/Android.cpp
-@@ -0,0 +1,1089 @@
+@@ -0,0 +1,1115 @@
 +// Бэкенд Android для aquamarine: вывод через KMS (vs-drm), ввод через libinput (path-бэкенд),
 +// буферы — AHardwareBuffer (gralloc), см. allocator/Android.cpp. Ни udev, ни libseat, ни GBM на
 +// устройстве нет: работаем от root, DRM master берём сами, устройства перечисляем по /dev/input и /dev/dri.
@@ -905,6 +918,22 @@ index 0000000..1d17960
 +        armFrameEvent("deferred while flip was in flight");
 +}
 +
++// vs-drm drmModePageFlip has no IN_FENCE_FD. Hyprland still exports an EGL
++// native fence (EGL_ANDROID_native_fence_sync); wait here so scanout cannot
++// race the GPU writing this buffer. Without this, a moving diagonal shows as
++// a stepped/ghost bar even for shm clients.
++static bool waitPollFd(int fd, int timeoutMs) {
++    if (fd < 0)
++        return true;
++    pollfd p{fd, POLLIN | POLLERR, 0};
++    for (;;) {
++        int r = poll(&p, 1, timeoutMs);
++        if (r < 0 && errno == EINTR)
++            continue;
++        return r > 0;
++    }
++}
++
 +bool Aquamarine::CAndroidOutput::waitFlip(int timeoutMs) {
 +    auto      b         = backend.lock();
 +    const auto startedAt = std::chrono::steady_clock::now();
@@ -1114,6 +1143,17 @@ index 0000000..1d17960
 +            ok = disable();
 +    } else if (buffer) {
 +        dumpScanoutFrame(buffer);
++        const int gpuFence = (STATE.committed & COutputState::AQ_OUTPUT_STATE_EXPLICIT_IN_FENCE) ? STATE.explicitInFence : -1;
++        if (gpuFence >= 0) {
++            if (!waitPollFd(gpuFence, 250))
++                b->log(AQ_LOG_ERROR, "android: timed out waiting for GPU in-fence before PAGE_FLIP");
++        } else {
++            static bool warnedNoFence = false;
++            if (!warnedNoFence) {
++                warnedNoFence = true;
++                b->log(AQ_LOG_WARNING, "android: no GPU in-fence on commit; scanout may race the renderer");
++            }
++        }
 +        uint32_t fb = 0;
 +        if (!crtcOwn) {
 +            b->log(AQ_LOG_DEBUG, "commit: modeset (SETCRTC)");
@@ -1682,12 +1722,11 @@ index 0000000..1d17960
 +}
 +
 +std::vector<SDRMFormat> Aquamarine::CAndroidBackend::getRenderFormats() {
-+    // RGBA_8888 / BGRA_8888 и «X»-варианты из gralloc; всё LINEAR (см. allocator/Android.cpp)
++    // Только fourcc, которые аллокатор реально выделяет 1:1 (см. allocator/Android.cpp). LINEAR.
 +    return {
 +        SDRMFormat{.drmFormat = DRM_FORMAT_ABGR8888, .modifiers = {DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_INVALID}},
 +        SDRMFormat{.drmFormat = DRM_FORMAT_XBGR8888, .modifiers = {DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_INVALID}},
-+        SDRMFormat{.drmFormat = DRM_FORMAT_ARGB8888, .modifiers = {DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_INVALID}},
-+        SDRMFormat{.drmFormat = DRM_FORMAT_XRGB8888, .modifiers = {DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_INVALID}},
++        SDRMFormat{.drmFormat = DRM_FORMAT_RGB565, .modifiers = {DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_INVALID}},
 +    };
 +}
 +
