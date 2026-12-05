@@ -5,6 +5,8 @@
  * and the tiny logging backend for upstream common/logging.h lives here too.
  */
 #include <dlfcn.h>
+#include <errno.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,48 +49,38 @@ int android_dladdr(const void *addr, void *info)
 }
 
 /* --- libsync fences ------------------------------------------------------- */
-/* bionic does not export sync_wait from libc on all levels; resolve it from
- * the process first (libc or an already-loaded lib), then from libsync.so. */
-
-typedef int (*sync_wait_fn)(int fd, int timeout);
-typedef int (*sync_merge_fn)(const char *name, int fd1, int fd2);
-
-static sync_wait_fn  _sync_wait  = NULL;
-static sync_merge_fn _sync_merge = NULL;
-
-static void _init_sync(void)
-{
-    _sync_wait = (sync_wait_fn) dlsym(RTLD_DEFAULT, "sync_wait");
-    _sync_merge = (sync_merge_fn) dlsym(RTLD_DEFAULT, "sync_merge");
-    if (!_sync_wait || !_sync_merge) {
-        void *h = dlopen("libsync.so", RTLD_LAZY | RTLD_LOCAL);
-        if (h) {
-            if (!_sync_wait)
-                _sync_wait = (sync_wait_fn) dlsym(h, "sync_wait");
-            if (!_sync_merge)
-                _sync_merge = (sync_merge_fn) dlsym(h, "sync_merge");
-        }
-    }
-}
+/* [hypr-android] bionic не экспортирует sync_wait из libc на всех уровнях,
+ * а dlsym(RTLD_DEFAULT) рискует найти наш же экспорт (бесконечная рекурсия,
+ * что и происходило — stack overflow). sync_file fd сигнализируется через
+ * poll(POLLIN) — реализуем sync_wait напрямую, без symbol roulette. */
 
 int sync_wait(int fd, int timeout)
 {
-    if (!_sync_wait)
-        _init_sync();
-    if (!_sync_wait) {
-        close(fd);
+    if (fd < 0)
+        return -1;
+
+    struct pollfd p = { .fd = fd, .events = POLLIN | POLLERR, .revents = 0 };
+    int n = poll(&p, 1, timeout);
+    if (n < 0)
+        return -1;
+    if (n == 0) {
+        errno = ETIMEDOUT;
         return -1;
     }
-    return _sync_wait(fd, timeout);
+    if (p.revents & POLLERR) {
+        errno = EINVAL;
+        return -1;
+    }
+    return 0;
 }
 
 int sync_merge(const char *name, int fd1, int fd2)
 {
-    if (!_sync_merge)
-        _init_sync();
-    if (!_sync_merge)
-        return -1;
-    return _sync_merge(name, fd1, fd2);
+    /* не используется вендорным wayland-путём (нужен sync_merge ioctl) */
+    (void) name;
+    (void) fd1;
+    close(fd2);
+    return -1;
 }
 
 } /* extern "C" */

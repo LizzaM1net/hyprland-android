@@ -1,9 +1,9 @@
 # ws-egl — Wayland EGL platform shim for stock Android (borrowed libhybris code)
 #
 # Собирает два объекта:
-#   libEGL.so              — EGL-обёртка (egl.c/ws.c/helper.cpp + bionic_compat);
-#                            dlopen'ит вендорский libEGL (путь через env LIBEGL),
-#                            публикует платформу Wayland (eglGetPlatformDisplay WAYLAND).
+#   libEGLws.so            — EGL-обёртка (egl.c/ws.c/helper.cpp + bionic_compat);
+#                            dlopen'ит вендорский libEGL (системный), публикует
+#                            платформу Wayland (eglGetPlatformDisplay WAYLAND).
 #   eglplatform_wayland.so — ws-модуль (fake ANativeWindow поверх wl_surface,
 #                            буферы AHardwareBuffer → linux-dmabuf), грузится
 #                            обёрткой через dlopen(PKGLIBDIR/eglplatform_wayland.so).
@@ -32,6 +32,17 @@ add_custom_command(OUTPUT "${PROTO_GEN_DIR}/linux-dmabuf-unstable-v1-protocol.c"
     DEPENDS "${DMABUF_XML}")
 set(PROTO_SRC "${PROTO_GEN_DIR}/linux-dmabuf-unstable-v1-protocol.c")
 set(PROTO_HDR  "${PROTO_GEN_DIR}/linux-dmabuf-unstable-v1-client-protocol.h")
+
+# xdg-shell — для пробника wsegl-probe
+set(XDG_XML "${WP_SRC}/stable/xdg-shell/xdg-shell.xml")
+add_custom_command(OUTPUT "${PROTO_GEN_DIR}/xdg-shell-client-protocol.h"
+    COMMAND "${WAYLAND_SCANNER}" client-header "${XDG_XML}"
+            "${PROTO_GEN_DIR}/xdg-shell-client-protocol.h"
+    DEPENDS "${XDG_XML}")
+add_custom_command(OUTPUT "${PROTO_GEN_DIR}/xdg-shell-protocol.c"
+    COMMAND "${WAYLAND_SCANNER}" private-code "${XDG_XML}"
+            "${PROTO_GEN_DIR}/xdg-shell-protocol.c"
+    DEPENDS "${XDG_XML}")
 
 # --- общие include-пути (зеркало upstream Makefile.am + наши заголовки) -------
 set(INC_DIRS
@@ -81,18 +92,36 @@ target_link_libraries(eglplatform_wayland PRIVATE
     nativewindow)
 target_link_options(eglplatform_wayland PRIVATE "-Wl,--no-as-needed")
 
-# --- libEGL.so (EGL-обёртка) ---------------------------------------------------
-add_library(EGL SHARED
+# --- wsegl-probe: минимальный wayland-egl клиент для проверки шима на устройстве
+add_executable(wsegl-probe
+    test/wsegl-probe.cpp
+    "${PROTO_GEN_DIR}/xdg-shell-client-protocol.h"
+    "${PROTO_GEN_DIR}/xdg-shell-protocol.c")
+set_target_properties(wsegl-probe PROPERTIES CXX_STANDARD 17)
+target_include_directories(wsegl-probe PRIVATE "${PROTO_GEN_DIR}" "${HYPR_PREFIX}/include")
+target_link_options(wsegl-probe PRIVATE "-Wl,--no-as-needed")
+target_link_libraries(wsegl-probe PRIVATE
+    "${CMAKE_CURRENT_BINARY_DIR}/libEGLws.so"  # наша обёртка (DT_NEEDED libEGLws.so)
+    "${HYPR_PREFIX}/lib/libwayland-client.so"
+    "${HYPR_PREFIX}/lib/libwayland-egl.so"
+    GLESv3)
+
+# --- libEGLws.so (EGL-обёртка) -------------------------------------------------
+# Имя НЕ libEGL.so: системный libGLESv3.so имеет DT_NEEDED libEGL.so (фреймворк),
+# и при LD_LIBRARY_PATH-тени обёртка перехватила бы его разрешение — CANNOT LINK.
+# Клиенты (и Qt через egl.pc) линкуются с -lEGLws явно.
+add_library(EGLws SHARED
     "${UP}/egl/egl.c"
     "${UP}/egl/helper.cpp"
     "${UP}/egl/ws.c"
     ${COMMON_SOURCES})
-set_target_properties(EGL PROPERTIES
+set_target_properties(EGLws PROPERTIES
     C_STANDARD 11 CXX_STANDARD 17
-    PREFIX "lib" OUTPUT_NAME "EGL" SUFFIX ".so")
-target_include_directories(EGL PRIVATE ${INC_DIRS})
-target_compile_definitions(EGL PRIVATE
+    PREFIX "lib" OUTPUT_NAME "EGLws" SUFFIX ".so")
+target_include_directories(EGLws PRIVATE ${INC_DIRS})
+target_compile_definitions(EGLws PRIVATE
     ${COMPILE_DEFS} WANT_WAYLAND
     PKGLIBDIR="${HYPR_PREFIX}/lib")   # ws.c: где искать eglplatform_wayland.so
-target_link_options(EGL PRIVATE "-Wl,--no-as-needed")
-# Вендорский EGL НЕ линкуем — только dlopen по LIBEGL env (см. PROVENANCE.md).
+target_link_options(EGLws PRIVATE "-Wl,--no-as-needed")
+# Вендорский EGL НЕ линкуем — android_dlopen("libEGL.so") внутри шима
+# находит системный (фреймворк-лоадер → /vendor egl) сам.

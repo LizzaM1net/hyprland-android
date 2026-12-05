@@ -19,5 +19,5 @@ cmake -S "$HERE" -B "$REPO/build/ws-egl" -G Ninja \
 cmake --build "$REPO/build/ws-egl" -j "${JOBS:-6}"
 
 echo
-echo "OK: $REPO/build/ws-egl/libEGL.so, $REPO/build/ws-egl/eglplatform_wayland.so"
+echo "OK: $REPO/build/ws-egl/libEGLws.so, $REPO/build/ws-egl/eglplatform_wayland.so"
 echo "Deploy: adb push в $PREFIX/lib (+ env LIBEGL=/system/lib64/libEGL.so, HYBRIS_EGLPLATFORM_DIR=$PREFIX/lib)"

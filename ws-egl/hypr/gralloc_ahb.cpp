@@ -110,8 +110,12 @@ int hybris_gralloc_allocate(int width, int height, int format, int usage,
     desc.usage  = _gr_to_ahb_usage(usage);
 
     AHardwareBuffer *ahb = NULL;
-    if (AHardwareBuffer_allocate(&desc, &ahb) != 0 || !ahb)
+    if (AHardwareBuffer_allocate(&desc, &ahb) != 0 || !ahb) {
+        fprintf(stderr, "ws-egl: gralloc AHB_allocate FAILED %dx%d fmt%d usage%x\n", width, height, format, usage);
         return -1;
+    }
+    fprintf(stderr, "ws-egl: gralloc AHB_allocate %dx%d fmt%d usage%x -> ahb=%p\n",
+            width, height, format, usage, (void *) ahb);
 
     AHardwareBuffer_Desc real = {};
     AHardwareBuffer_describe(ahb, &real);

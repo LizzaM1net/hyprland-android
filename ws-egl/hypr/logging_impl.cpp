@@ -23,9 +23,18 @@ extern "C" {
 int hybris_should_log(enum hybris_log_level level)
 {
     if (hybris_logging_target == NULL) {
+        /* [hypr-android] HYPR_WS_LOG: 0/не задано = тихо; 1|debug = всё (TRACE);
+         * warn/info — соответствующий уровень */
         const char *t = getenv("HYPR_WS_LOG");
-        if (t && strcmp(t, "0") != 0)
+        if (t && strcmp(t, "0") != 0) {
             hybris_logging_target = stderr;
+            if (strcmp(t, "warn") == 0)
+                _log_level = HYBRIS_LOG_WARN;
+            else if (strcmp(t, "info") == 0)
+                _log_level = HYBRIS_LOG_INFO;
+            else
+                _log_level = HYBRIS_LOG_DEBUG; /* "1", "debug" */
+        }
     }
     if (hybris_logging_target == NULL)
         return 0;

@@ -54,10 +54,25 @@ export HYPR_WS_LOG=1                       # логи шима (по умолч�
 
 ## Статус
 
-- [x] Собирается тулчейном стека (bionic/arm64, NDK r29): `libEGL.so` (~200K),
+- [x] Собирается тулчейном стека (bionic/arm64, NDK r29): `libEGLws.so` (~200K),
       `eglplatform_wayland.so` (~600K), экспорты и NEEDED проверены
-- [ ] Прогон на устройстве: eglinfo-подобный клиент → 120fps градиент
+- [x] Прогон на устройстве (`run-probe.sh`, живой Hyprland): вендорский EGL принял
+      фейковый ANativeWindow, 90 кадров рендерит PowerVR DXT (GLES 3.2), композитор
+      импортирует dmabuf (`fmt AB24, mod 0`), пиксели на панели — см.
+      `logs/device/ws-probe/panel-last.png`
 - [ ] Перевод hypr-menu на стоковый wayland-egl QPA (удаление waylandwm.cpp,
       qpa-headless, RenderControl-обхода)
+
+Грабли, уже наступленные:
+- soname обёртки — **не** `libEGL.so`: системный `libGLESv3.so` имеет DT_NEEDED
+  `libEGL.so` (фреймворк), LD_LIBRARY_PATH-тень даёт CANNOT LINK по
+  `egl_get_connection`. Поэтому имя `libEGLws.so`, клиенты линкуются явно.
+- `dlsym(RTLD_DEFAULT, "sync_wait")` находит наш же экспорт → бесконечная
+  рекурсия → stack overflow. `sync_wait` реализован через `poll(POLLIN)` на
+  sync_file fd — без symbol roulette.
+- `eglCreateWindowSurface` ждёт `wl_egl_window*` (wayland-egl контракт), не
+  сырой `wl_surface` — иначе краш в `wl_proxy_create_wrapper`.
+- вендорские буферы пере-аллоцируются при рассинхроне формата (dequeue-путь
+  hybris), драйвер может декировать все 3 буфера разом.
 - [ ] Проверить response вендора на фейковый ANativeWindow (query/perform
       опкоды из nativewindowbase.cpp — контактный контракт блоба)

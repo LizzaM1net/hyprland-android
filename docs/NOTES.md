@@ -70,6 +70,18 @@
       рекламируем); `getModsForFormat` без query теперь отдаёт LINEAR вместо nullopt (раньше выкидывал все
       форматы). Отключить: `HYPR_ANDROID_NO_DMABUF=1`. Клинкалось: `nativewindow` в Hyprland/CMakeLists.
       ⇒ linux-dmabuf v5 + MesaDRM биндятся, клиенты могут слать dmabuf.
+- [x] **ws-egl (05.12, ночь): Wayland EGL-платформа из libhybris — GPU-клиенты без самописного пути.**
+      Вендор `ws-egl/upstream/` (libhybris master 7079712 — тот же коммит тянет UBports packaging;
+      их патчи — только hook-слой для glibc-хостов, нам не нужны). Обёртка `libEGLws.so`
+      (egl.c/ws.c verbatim) публикует `EGL_PLATFORM_WAYLAND`, вендор грузится через
+      `android_dlopen("libEGL.so")`; ws-модуль `eglplatform_wayland.so` — фейковый ANativeWindow
+      поверх wl_surface, буферы — `hybris_gralloc_*` → AHardwareBuffer (same vendor gralloc снизу),
+      транспорт — linux-dmabuf вместо Mir-ового android_wlegl (единственная смысловая дельта).
+      Пробник `wsegl-probe` на живом Hyprland: вендор принял окно, 90 кадров GLES 3.2 (PowerVR DXT),
+      композитор импортировал dmabuf (AB24/LINEAR), пиксели на панели — `logs/device/ws-probe/panel-last.png`.
+      Грабли: soname обёртки ≠ libEGL.so (DT_NEEDED системного libGLESv3); sync_wait через poll,
+      не через dlsym(RTLD_DEFAULT) — рекурсия; eglCreateWindowSurface ждёт wl_egl_window*, не wl_surface.
+      Детали — `ws-egl/{README,PROVENANCE}.md`. Следующий шаг: hypr-menu на стоковый wayland-egl QPA.
 - [~] **hypr-menu GPU-рендер (05.12, вечер): работает по записи панели; глазами на экране и тапами НЕ проверено.**
       Клиентская стена — сам драйвер: единственный железный путь Qt 6.10 — `wayland-egl`, требует EGL-платформу
       Wayland, которой у PowerVR Android EGL нет (только `EGL_KHR_platform_android`). Решение (архитектуру не менял):
