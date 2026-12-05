@@ -29,10 +29,10 @@ mkdir -p "$OUT"
 
 adb shell "su -c 'rm -f $REC.stripes $REC.[0-9]*.raw $REC.arm'" 2>/dev/null
 if [ "$START" = 1 ]; then
-  adb shell "su -c 'pkill -x hypr-menu; pkill -x hypr-menu-sw'" 2>/dev/null
+  adb shell "su -c 'pkill -x hypr-menu'" 2>/dev/null
   # menu.sh не запускает второй экземпляр (pgrep): даём старому процессу умереть
   for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-    if ! adb shell "su -c 'pgrep -x hypr-menu >/dev/null || pgrep -x hypr-menu-sw >/dev/null && echo alive'" 2>/dev/null | grep -q alive; then break; fi
+    if ! adb shell "su -c 'pgrep -x hypr-menu >/dev/null && echo alive'" 2>/dev/null | grep -q alive; then break; fi
     sleep 0.2
   done
 fi
@@ -50,7 +50,7 @@ else
 fi
 if [ "$POKE" = 1 ]; then
   sleep 0.4
-  adb shell "su -c 'pkill -l USR1 -x hypr-menu; pkill -l USR1 -x hypr-menu-sw'" 2>/dev/null
+  adb shell "su -c 'pkill -l USR1 -x hypr-menu'" 2>/dev/null
 fi
 for i in $(seq 1 $((WAIT * 4))); do
   if adb shell "su -c 'ls $REC.stripes 2>/dev/null'" 2>/dev/null | grep -q stripes; then break; fi

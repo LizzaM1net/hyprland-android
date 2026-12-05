@@ -1,5 +1,10 @@
 # hypr-menu — session menu bring-up
 
+> **HISTORICAL document** (the QQuickRenderControl + waylandwm + hyprheadless path was
+> removed on 05.12; the current GPU path is the stock wayland-egl QPA through the ws-egl
+> shim — see `../ws-egl/README.md` and `../hypr-menu/README.md`). The failure analysis
+> below still applies to any Qt client on stock Android (JNI, QFactoryLoader, fonts).
+
 Power menu for Hyprland-on-Android: dark scrim, four buttons (exit to Android / reboot / power off / cancel). Wayland client of the live compositor. Two binaries, same `main.qml` (root `Item`):
 
 | Binary | Path | Renderer | Transport |

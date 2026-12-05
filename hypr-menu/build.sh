@@ -1,6 +1,6 @@
 #!/bin/sh
 # Сборка hypr-menu под Android (arm64-v8a) против Qt 6.10.3 (пребилд android_arm64_v8a).
-# QPA hyprheadless и wayland-клиент ссылаются на приватные заголовки нашей сборки qtbase-android-wayland.
+# Гибридный Qt: Gui/Core из нашей сборки (out/qt-android-wayland, wayland ON, vulkan OFF)
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 QT_OFFICIAL="${QT:-$HOME/Development/Qt/6.10.3/android_arm64_v8a}"   # Quick/Qml/прочие модули

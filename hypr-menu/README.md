@@ -2,37 +2,30 @@
 
 Power-меню в стиле long-press кнопки питания Android: тёмный скрим на весь экран,
 вертикальный стек скруглённых кнопок (Выйти в Android / Перезагрузка / Выключение / Отмена).
-Wayland-клиент композитора. Два бинаря с общим `main.qml` (корень `Item`):
+Wayland-клиент композитора. GPU-рендер через **стоковый wayland-egl QPA**:
 
-| Бинарь | Рендер | Транспорт |
-|---|---|---|
-| `hypr-menu` | GPU: QQuickRenderControl → RHI/OpenGL → FBO на EGLImage(AHardwareBuffer) | свой wayland-клиент, `zwp_linux_dmabuf_v1` |
-| `hypr-menu-sw` | `QT_QUICK_BACKEND=software` | QPA wayland, `wl_shm` |
+```
+Qt Quick → RHI/OpenGL → qt-plugin-wayland-egl → ws-egl шим (libEGLws.so, ../ws-egl/)
+→ eglGetPlatformDisplay(WAYLAND) → fake ANativeWindow → вендор EGL (PowerVR)
+→ AHardwareBuffer → linux-dmabuf → Hyprland. Zero-copy.
+```
 
+Один бинарь `hypr-menu` (`main.cpp`: QGuiApplication + QQuickView, QML — `main.qml`).
 Открывается удержанием кнопки питания (powerwatch) или с adb:
 
 ```sh
-adb shell "su -c 'sh /data/local/tmp/hypr/menu/menu.sh'"                          # GPU-путь
-adb shell "su -c 'HYPR_MENU_SOFTWARE=1 sh /data/local/tmp/hypr/menu/menu.sh'"     # software-резерв
+adb shell "su -c 'sh /data/local/tmp/hypr/menu/menu.sh'"
 ```
 
-## Почему так (GPU-путь)
+## История: до ws-egl шима
 
-Драйвер PowerVR импортирует dmabuf, но не заявляет `EXT_image_dma_buf_import` и вообще не
-знает Wayland-платформы EGL — стандартный `wayland-egl` QPA не инициализируется в принципе
-(детали и пайплайн: `docs/hypr-menu.md`). Композиторная сторона (linux-dmabuf) оживлена патчем
-`initDRMFormats` (docs/NOTES.md). Клиентская: свой wayland-клиент (`waylandwm.cpp` — xdg-shell +
-linux-dmabuf v3 + wl_seat→Qt-мышь) + `QQuickRenderControl` (FBO на EGLImage dmabuf-буфера,
-`QQuickRenderTarget::fromOpenGLTexture` + dpr) + свой QPA-плагин `hyprheadless`
-(`qpa-headless/`: EGL-контексты через `QEGLPlatformContext` поверх `EGL_DEFAULT_DISPLAY`,
-FreeType-шрифты из `QT_QPA_FONTDIR`, ввода нет).
-
-- QtQml/QtQuick — из пребилда (`/data/local/tmp/qmlshell`, `FEATURE_vulkan=ON`). Наш qtbase —
-  `FEATURE_wayland=ON` и `-DFEATURE_vulkan=OFF`: свой Gui экспортирует
-  `QNativeInterface::QWaylandApplication` (нужен WaylandClient) и не экспортирует
-  `QRhiVulkanInitParams::preferredInstanceExtensions` (нужен Quick). Смешивать пребилд-Gui
-  с нашим WaylandClient нельзя. Поэтому первым в `LD_LIBRARY_PATH` стоит свой Gui, а vulkan-
-  символы Quick закрывает `libqt-vulkan-abi-stub.so`.
+Драйвер PowerVR не заявляет `EXT_image_dma_buf_import` и не знает Wayland-платформы EGL
+(только `EGL_KHR_platform_android`) — стандартный wayland-egl QPA не инициализировался,
+и первое решение было самописным: свой wayland-клиент (`waylandwm.cpp`) + QQuickRenderControl
++ свой QPA `hyprheadless` (детали — `docs/hypr-menu.md`, история и грабли того пути там же).
+ws-egl шим (собранный из libhybris, `../ws-egl/`) закрыл дыру на уровне EGL — самописный
+путь удалён. QtQml/QtQuick всё ещё из пребилда (`/data/local/tmp/qmlshell`, vulkan ON) при
+нашем Gui (vulkan OFF) — из-за этого остался `libqt-vulkan-abi-stub.so` (см. ниже).
 
 ## Грабли при сборке qtbase (воспроизведению подлежит)
 
@@ -88,8 +81,8 @@ FreeType-шрифты из `QT_QPA_FONTDIR`, ввода нет).
 - [x] **hypr-menu-egl: стоковый wayland-egl QPA на устройстве (05.12, ночь)** — Quick рендерит через
       qt-plugin-wayland-egl, слинкованный с ws-egl обёрткой (`libEGLws.so`, см. `ws-egl/`).
       Полноценное меню (4 кнопки, кириллица, скрим) на панели — `logs/device/ws-probe/menu-egl-settled.png`.
-      Запуск: `HYPR_MENU_EGL=1 sh $R/menu/menu.sh`. RenderControl/waylandwm/hyprheadless для этого
-      пути больше не нужны (оставлены как резервный `hypr-menu`).
+      Запуск: `sh $R/menu/menu.sh`. Старые пути (RenderControl/waylandwm/hyprheadless,
+      software-резерв) удалены — вся история в git.
 - [ ] тап-проверка кнопок на устройстве (ввод: wl_seat → QMouseEvent)
 - [ ] QML под DPR (стоковый QPA даёт логические пиксели, QML писан под физические — текст шире кнопок)
 - [ ] скрин через `AQUAMARINE_FRAME_DUMP`
