@@ -1,0 +1,22 @@
+# meson-кросс-файл: aarch64-linux-android (bionic). Рендерится в build/cross.ini.
+# system = 'linux': ядро Linux и POSIX-пути (/proc, epoll, inotify), libc — bionic.
+
+[binaries]
+c = '@TC@/bin/@TRIPLE@-clang'
+cpp = '@TC@/bin/@TRIPLE@-clang++'
+ar = '@TC@/bin/llvm-ar'
+nm = '@TC@/bin/llvm-nm'
+strip = '@TC@/bin/llvm-strip'
+pkg-config = '@BUILD_PKGCONFIG@'
+
+[host_machine]
+system = 'linux'
+cpu_family = 'aarch64'
+cpu = 'aarch64'
+endian = 'little'
+
+[built-in options]
+c_args = [@CFLAGS_LIST@]
+c_link_args = [@LDFLAGS_LIST@]
+cpp_args = [@CFLAGS_LIST@]
+cpp_link_args = [@LDFLAGS_LIST@]

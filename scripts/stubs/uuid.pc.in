@@ -1,0 +1,9 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: uuid
+Description: libuuid stub for Android
+Version: 2.42.4
+Libs: -L${libdir} -luuid
+Cflags: -I${includedir}

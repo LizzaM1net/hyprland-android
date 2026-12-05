@@ -1,0 +1,60 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index abb9c5f..04d7a33 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -44,7 +44,7 @@ file(GLOB_RECURSE SRCFILES CONFIGURE_DEPENDS "src/*.cpp" "include/*.hpp")
+ file(GLOB_RECURSE PUBLIC_HEADERS CONFIGURE_DEPENDS "include/*.hpp")
+ list(FILTER SRCFILES EXCLUDE REGEX "eventLoop/backend/(Epoll|Kqueue)\\.cpp$")
+ 
+-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
++if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Android")
+   list(APPEND SRCFILES "${CMAKE_CURRENT_SOURCE_DIR}/src/eventLoop/backend/Epoll.cpp")
+ elseif(CMAKE_SYSTEM_NAME MATCHES "FreeBSD|OpenBSD|NetBSD|DragonFly")
+   find_package(Threads REQUIRED)
+diff --git a/src/cli/Logger.cpp b/src/cli/Logger.cpp
+index da5b4e4..d2a8b1f 100644
+--- a/src/cli/Logger.cpp
++++ b/src/cli/Logger.cpp
+@@ -142,8 +142,13 @@ void CLoggerImpl::log(eLogLevel level, const std::string_view& msg, const std::s
+             ; // this could be e.g. stdout closed
+         }
+     }
+-    if (m_fileEnabled)
++    if (m_fileEnabled) {
+         m_logOfs << logPrefix << logMsg << "\n";
++#ifdef __ANDROID__
++        // лог на устройстве читают по adb уже после завершения процесса (SIGTERM): буфер иначе теряется
++        m_logOfs.flush();
++#endif
++    }
+ 
+     if (m_rollingEnabled)
+         appendToRolling(logPrefix + logMsg);
+diff --git a/src/os/Semaphore.cpp b/src/os/Semaphore.cpp
+index 6877741..3708069 100644
+--- a/src/os/Semaphore.cpp
++++ b/src/os/Semaphore.cpp
+@@ -7,13 +7,23 @@
+ #include <sys/stat.h>
+ #include <unistd.h>
+ 
++#include <cstdlib>
+ #include <format>
+ 
+ using namespace Hyprutils;
+ using namespace Hyprutils::OS;
+ 
+ CSemaphore::CSemaphore(const char* name) {
++#ifdef __ANDROID__
++    // bionic has no POSIX shared memory objects: a regular file (TMPDIR, or /data/local/tmp) + flock
++    // gives the same cross-process lock.
++    const char *dir = getenv("TMPDIR");
++    if (!dir || !*dir)
++        dir = "/data/local/tmp";
++    m_fd = open(std::format("{}/hu_{}", dir, name).c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
++#else
+     m_fd = shm_open(std::format("/hu_{}", name).c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
++#endif
+ 
+     if (m_fd == -1)
+         return;

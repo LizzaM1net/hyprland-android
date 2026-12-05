@@ -1,0 +1,9 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: gbm
+Description: gbm stub for Android (buffers come from the aquamarine gralloc allocator)
+Version: 25.0.0
+Libs: -L${libdir} -lgbm
+Cflags: -I${includedir}

@@ -1,0 +1,176 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ab00fe4..d826344 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -60,9 +60,7 @@ pkg_check_modules(
+   hyprutils
+   libjpeg
+   libwebp
+-  libmagic
+-  libpng
+-  librsvg-2.0)
++  libpng)
+ 
+ pkg_check_modules(
+   JXL
+@@ -91,10 +89,14 @@ else()
+   add_compile_definitions(HEIF_FOUND)
+ endif()
+ 
++# Android: librsvg (Rust) is not available — SVG images are unsupported
++file(GLOB_RECURSE SVGFILES CONFIGURE_DEPENDS "src/*Svg.cpp")
++list(REMOVE_ITEM SRCFILES ${SVGFILES})
++
+ # Build the pkg-config Requires.private list, only advertising optional deps
+ # that were actually found and linked, so downstream pkg-config resolution
+ # does not fail on systems where e.g. libheif / libjxl are absent.
+-set(HYPRGRAPHICS_PRIVATE_REQUIRES "libdrm pixman-1 libpng libjpeg libwebp librsvg-2.0 libmagic")
++set(HYPRGRAPHICS_PRIVATE_REQUIRES "libdrm pixman-1 libpng libjpeg libwebp")
+ if(JXL_FOUND)
+   string(APPEND HYPRGRAPHICS_PRIVATE_REQUIRES " libjxl libjxl_cms libjxl_threads")
+ endif()
+diff --git a/src/image/Image.cpp b/src/image/Image.cpp
+index 8709d1e..70eb308 100644
+--- a/src/image/Image.cpp
++++ b/src/image/Image.cpp
+@@ -10,8 +10,6 @@
+ #endif
+ #include "formats/Webp.hpp"
+ #include "formats/Png.hpp"
+-#include "formats/Svg.hpp"
+-#include <magic.h>
+ #include <format>
+ 
+ using namespace Hyprgraphics;
+@@ -36,7 +34,6 @@ Hyprgraphics::CImage::CImage(std::span<const uint8_t> data, eImageFormat format,
+ #else
+         case IMAGE_FORMAT_AVIF: lastError = "hyprgraphics compiled without HEIF support"; return;
+ #endif
+-        case IMAGE_FORMAT_SVG: CAIROSURFACE = SVG::createSurfaceFromData(data, size); break;
+         default: lastError = "Currently only PNG and AVIF images are supported for embedding"; return;
+     }
+ 
+@@ -81,7 +78,6 @@ Hyprgraphics::CImage::CImage(const std::string& path, const Vector2D& size) : fi
+         case IMAGE_FORMAT_JXL: lastError = "hyprgraphics compiled without JXL support"; return;
+ #endif
+         case IMAGE_FORMAT_JPEG: CAIROSURFACE = JPEG::createSurfaceFromJPEG(path); break;
+-        case IMAGE_FORMAT_SVG: CAIROSURFACE = SVG::createSurfaceFromSVG(path, size); break;
+         case IMAGE_FORMAT_WEBP: CAIROSURFACE = WEBP::createSurfaceFromWEBP(path); break;
+         default: lastError = "internal error"; return;
+     }
+diff --git a/src/image/utils/Format.cpp b/src/image/utils/Format.cpp
+index 312299a..6ed3956 100644
+--- a/src/image/utils/Format.cpp
++++ b/src/image/utils/Format.cpp
+@@ -1,11 +1,15 @@
+ #include "Format.hpp"
+ 
+-#include <magic.h>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <string>
++#include <vector>
++#include <fstream>
++#include <algorithm>
+ 
+-#include <hyprutils/utils/ScopeGuard.hpp>
+ 
+ using namespace Hyprgraphics;
+-using namespace Hyprutils::Utils;
+ 
+ static eImageFormat formatFromStr(const std::string& r) {
+     if (r == "image/png")
+@@ -26,44 +30,58 @@ static eImageFormat formatFromStr(const std::string& r) {
+     return IMAGE_FORMAT_ERROR;
+ }
+ 
++// Android: libmagic нет — тип определяем по сигнатуре файла (и расширению для SVG).
+ static eImageFormat formatOf(const std::span<const uint8_t>& data) {
+-    magic_t m = magic_open(MAGIC_MIME_TYPE);
+-    if (!m)
+-        return IMAGE_FORMAT_ERROR;
+-
+-    CScopeGuard x([&] {
+-        magic_close(m); //
+-    });
+-
+-    if (magic_load(m, nullptr) != 0)
+-        return IMAGE_FORMAT_ERROR;
+-
+-    const char* result = magic_buffer(m, data.data(), data.size());
+-    if (!result)
+-        return IMAGE_FORMAT_ERROR;
+-
+-    auto r = std::string{result};
+-    return formatFromStr(r);
++    auto has = [&](size_t off, const char* sig) {
++        size_t n = strlen(sig);
++        return data.size() >= off + n && memcmp(data.data() + off, sig, n) == 0;
++    };
++    if (has(0, "\x89PNG\r\n\x1a\n"))
++        return IMAGE_FORMAT_PNG;
++    if (has(0, "\xFF\xD8\xFF"))
++        return IMAGE_FORMAT_JPEG;
++    if (has(0, "RIFF") && has(8, "WEBP"))
++        return IMAGE_FORMAT_WEBP;
++    if (has(0, "BM"))
++        return IMAGE_FORMAT_BMP;
++    if (has(0, "\xFF\x0A") || has(0, "\x00\x00\x00\x0CJXL \r\n\x87\n"))
++        return IMAGE_FORMAT_JXL;
++    if (has(4, "ftypavif") || has(4, "ftypavis") || has(4, "ftypheic") || has(4, "ftypheix") || has(4, "ftypmif1"))
++        return IMAGE_FORMAT_AVIF;
++    // SVG — текст с <svg в начале (после BOM/пробелов/комментариев/XML-декларации)
++    size_t limit = std::min<size_t>(data.size(), 4096);
++    for (size_t i = 0; i + 4 < limit; i++) {
++        if (data[i] == '<' && memcmp(data.data() + i, "<svg", 4) == 0)
++            return IMAGE_FORMAT_SVG;
++    }
++    return IMAGE_FORMAT_ERROR;
+ }
+ 
+ static eImageFormat formatOf(const std::string& path) {
+-    magic_t m = magic_open(MAGIC_MIME_TYPE | MAGIC_SYMLINK);
+-    if (!m)
+-        return IMAGE_FORMAT_ERROR;
+-
+-    CScopeGuard x([&] {
+-        magic_close(m); //
+-    });
+-
+-    if (magic_load(m, nullptr) != 0)
+-        return IMAGE_FORMAT_ERROR;
+-
+-    const char* result = magic_file(m, path.c_str());
+-    if (!result)
+-        return IMAGE_FORMAT_ERROR;
+-
+-    auto r = std::string{result};
+-    return formatFromStr(r);
++    std::ifstream f(path, std::ios::binary);
++    if (f) {
++        std::vector<uint8_t> buf(64 * 1024);
++        f.read(reinterpret_cast<char*>(buf.data()), buf.size());
++        buf.resize(f.gcount());
++        auto r = formatOf(std::span<const uint8_t>{buf.data(), buf.size()});
++        if (r != IMAGE_FORMAT_ERROR)
++            return r;
++    }
++    auto dot = path.find_last_of('.');
++    if (dot != std::string::npos) {
++        auto ext = path.substr(dot + 1);
++        if (ext == "svg")
++            return IMAGE_FORMAT_SVG;
++        if (ext == "png")
++            return IMAGE_FORMAT_PNG;
++        if (ext == "jpg" || ext == "jpeg")
++            return IMAGE_FORMAT_JPEG;
++        if (ext == "webp")
++            return IMAGE_FORMAT_WEBP;
++        if (ext == "bmp")
++            return IMAGE_FORMAT_BMP;
++    }
++    return IMAGE_FORMAT_ERROR;
+ }
+ 
+ eImageFormat Hyprgraphics::formatFromStream(const std::span<const uint8_t>& data) {

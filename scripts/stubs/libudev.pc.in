@@ -1,0 +1,9 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: libudev
+Description: mini-libudev for Android (sysfs only, no udevd)
+Version: 252.9
+Libs: -L${libdir} -ludev
+Cflags: -I${includedir}

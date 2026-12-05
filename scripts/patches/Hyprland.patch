@@ -1,0 +1,244 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ee86401..6a197f8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -96,7 +96,10 @@ endif()
+ 
+ add_compile_definitions(HYPRLAND_VERSION="${HYPRLAND_VERSION}")
+ 
+-include_directories(. "src/" "protocols/")
++# libc++ подключает стандартный заголовок <version> (C++20): файл «version» в корне дерева не должен его
++# перекрывать, поэтому корень — только для quote-include ("..."), а не для <...>.
++include_directories("src/" "protocols/")
++add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-iquote${CMAKE_SOURCE_DIR}>)
+ 
+ set(CMAKE_CXX_STANDARD 26)
+ set(CXX_STANDARD_REQUIRED ON)
+@@ -294,6 +297,11 @@ pkg_search_module(LUA REQUIRED IMPORTED_TARGET GLOBAL lua55 lua5.5 lua-55 lua-5.
+ find_package(hyprwayland-scanner 0.3.10 REQUIRED)
+ 
+ file(GLOB_RECURSE SRCFILES "src/*.cpp")
++if(NO_XWAYLAND)
++  # без XWayland исходники xwayland/ не нужны (их заголовки xcb/* всё равно требуется устанавливать)
++  list(FILTER SRCFILES EXCLUDE REGEX "src/xwayland/")
++  list(APPEND SRCFILES "src/xwayland/XWaylandNoop.cpp")
++endif()
+ get_filename_component(FULL_MAIN_PATH ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp ABSOLUTE)
+ list(REMOVE_ITEM SRCFILES "${FULL_MAIN_PATH}")
+ 
+@@ -617,8 +625,13 @@ protocolnew("${HYPRLAND_PROTOCOLS}/protocols" "hyprland-input-capture-v1"
+ protocolwayland()
+ 
+ # tools
+-add_subdirectory(hyprctl)
+-add_subdirectory(start)
++if(CMAKE_SYSTEM_NAME STREQUAL "Android")
++  # TODO(Android): hyprctl требует hyprwire + readline; start — systemd/session-окружение
++  message(STATUS "Android: skipping hyprctl and start")
++else()
++  add_subdirectory(hyprctl)
++  add_subdirectory(start)
++endif()
+ 
+ if(NO_HYPRPM)
+   message(STATUS "hyprpm is disabled")
+diff --git a/scripts/generateShaderIncludes.sh b/scripts/generateShaderIncludes.sh
+index 688ab08..2336fd5 100755
+--- a/scripts/generateShaderIncludes.sh
++++ b/scripts/generateShaderIncludes.sh
+@@ -18,10 +18,11 @@ echo 'std::ranges::sort(shaders, {}, [](auto pair) { return pair.first; });' >>
+ echo 'return shaders;' >> ./src/render/shaders/Shaders.hpp
+ echo '}(std::to_array<std::pair<std::string_view, std::string_view>>({' >> ./src/render/shaders/Shaders.hpp
+ 
++# printf вместо echo -n: у echo в /bin/sh на macOS нет -n
+ for filename in `ls ${SHADERS_SRC}`; do
+ 	echo "--	${filename}"
+ 	
+-	{ echo -n 'R"#('; cat ${SHADERS_SRC}/${filename}; echo ')#"'; } > ./src/render/shaders/${filename}.inc
++	{ printf 'R"#('; cat ${SHADERS_SRC}/${filename}; echo ')#"'; } > ./src/render/shaders/${filename}.inc
+ 	echo "{\"${filename}\"," >> ./src/render/shaders/Shaders.hpp
+ 	echo "#include \"./${filename}.inc\"" >> ./src/render/shaders/Shaders.hpp
+ 	echo "}," >> ./src/render/shaders/Shaders.hpp
+diff --git a/src/Compositor.cpp b/src/Compositor.cpp
+index 63a5d77..e109b96 100644
+--- a/src/Compositor.cpp
++++ b/src/Compositor.cpp
+@@ -315,15 +315,23 @@ void CCompositor::initServer(std::string socketName, int socketFd) {
+ 
+     std::vector<Aquamarine::SBackendImplementationOptions> implementations;
+     Aquamarine::SBackendImplementationOptions              option;
++#if defined(__ANDROID__) || defined(AQUAMARINE_ANDROID)
++    // Android: собственный бэкенд aquamarine (KMS + libinput + gralloc); DRM/wayland-бэкенды не собираются
++    option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_ANDROID;
++    option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_MANDATORY;
++    implementations.emplace_back(option);
++#endif
+     option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_HEADLESS;
+     option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_MANDATORY;
+     implementations.emplace_back(option);
++#ifndef AQUAMARINE_ANDROID
+     option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_DRM;
+     option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_IF_AVAILABLE;
+     implementations.emplace_back(option);
+     option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_WAYLAND;
+     option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_FALLBACK;
+     implementations.emplace_back(option);
++#endif
+ 
+     m_aqBackend = CBackend::create(implementations, options);
+ 
+diff --git a/src/helpers/MiscFunctions.cpp b/src/helpers/MiscFunctions.cpp
+index 299d219..a51fd6f 100644
+--- a/src/helpers/MiscFunctions.cpp
++++ b/src/helpers/MiscFunctions.cpp
+@@ -11,6 +11,7 @@
+ #include <filesystem>
+ #include <sys/utsname.h>
+ #include <sys/mman.h>
++#include <unordered_map>
+ #include <sys/stat.h>
+ #include <fcntl.h>
+ #include <iomanip>
+@@ -257,6 +258,31 @@ void throwError(const std::string& err) {
+     throw std::runtime_error(err);
+ }
+ 
++#ifdef __ANDROID__
++// bionic без POSIX shm_open/shm_unlink. Файлы нужны анонимные (name нигде не передаётся между процессами):
++// memfd_create даёт то же самое — разделяемый в памяти файл с CLOEXEC. Повторное открытие O_RDONLY
++// (allocateSHMFilePair) — через /proc/self/fd/N того же memfd.
++static std::unordered_map<std::string, int> MEMFDS;
++static int                                   hyprShmOpen(const char* name, int flags, mode_t) {
++    if (flags & O_CREAT) {
++        int fd = memfd_create(name + 1, MFD_CLOEXEC);
++        if (fd >= 0)
++            MEMFDS[name] = fd;
++        return fd;
++    }
++    auto it = MEMFDS.find(name);
++    if (it == MEMFDS.end())
++        return -1;
++    return open(std::format("/proc/self/fd/{}", it->second).c_str(), O_RDONLY | O_CLOEXEC);
++}
++static int hyprShmUnlink(const char* name) {
++    MEMFDS.erase(name);
++    return 0;
++}
++#define shm_open(name, flags, mode) hyprShmOpen(name, flags, mode)
++#define shm_unlink(name) hyprShmUnlink(name)
++#endif
++
+ std::pair<CFileDescriptor, std::string> openExclusiveShm() {
+     // Only absolute paths can be shared across different shm_open() calls
+     std::string name = std::format("/{}", g_pTokenManager->getRandomUUID());
+diff --git a/src/ipc/s1/S1.cpp b/src/ipc/s1/S1.cpp
+index 76f2e9b..9c4e7b5 100644
+--- a/src/ipc/s1/S1.cpp
++++ b/src/ipc/s1/S1.cpp
+@@ -145,7 +145,7 @@ SResponse CSocket1::dispatchBatch(std::string request, pid_t pid) {
+             if (i < request.size() && (request[i + 1] == '\\' || request[i + 1] == ';'))
+                 ++i;
+             else
+-                LOG(Log::ERR, "Malformed socket1 request: invalid escape sequence {} at position {}, using it verbatim", request.subview(i, 2), i);
++                LOG(Log::ERR, "Malformed socket1 request: invalid escape sequence {} at position {}, using it verbatim", std::string_view{request}.substr(i, 2) /* subview: нет в libc++ 21 */, i);
+         }
+         parsedCommand << request[i];
+     }
+diff --git a/src/protocols/Viewporter.hpp b/src/protocols/Viewporter.hpp
+index d967da7..fc2b234 100644
+--- a/src/protocols/Viewporter.hpp
++++ b/src/protocols/Viewporter.hpp
+@@ -3,7 +3,7 @@
+ #include <vector>
+ #include <cstdint>
+ #include "WaylandProtocol.hpp"
+-#include "viewporter.hpp"
++#include "../../protocols/viewporter.hpp" // явный путь: на нечувствительной к регистру ФС это тот же файл, что Viewporter.hpp
+ #include "../helpers/signal/Signal.hpp"
+ 
+ class CWLSurfaceResource;
+diff --git a/src/render/OpenGL.cpp b/src/render/OpenGL.cpp
+index cb2801c..03f388a 100644
+--- a/src/render/OpenGL.cpp
++++ b/src/render/OpenGL.cpp
+@@ -166,7 +166,12 @@ void CHyprOpenGLImpl::initEGL(bool gbm) {
+ 
+     attrs.push_back(EGL_NONE);
+ 
++#if defined(__ANDROID__)
++    (void)gbm;
++    m_eglDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);
++#else
+     m_eglDisplay = m_proc.eglGetPlatformDisplayEXT(gbm ? EGL_PLATFORM_GBM_KHR : EGL_PLATFORM_DEVICE_EXT, gbm ? m_gbmDevice : m_eglDevice, attrs.data());
++#endif
+     if (m_eglDisplay == EGL_NO_DISPLAY)
+         RASSERT(false, "EGL: failed to create a platform display");
+ 
+@@ -304,11 +309,17 @@ CHyprOpenGLImpl::CHyprOpenGLImpl() : m_drmFD(g_pCompositor->m_drmRenderNode.fd >
+     loadGLProc(&m_proc.glEGLImageTargetRenderbufferStorageOES, "glEGLImageTargetRenderbufferStorageOES");
+     loadGLProc(&m_proc.eglCreateImageKHR, "eglCreateImageKHR");
+     loadGLProc(&m_proc.eglDestroyImageKHR, "eglDestroyImageKHR");
+-    loadGLProc(&m_proc.eglQueryDmaBufFormatsEXT, "eglQueryDmaBufFormatsEXT");
+-    loadGLProc(&m_proc.eglQueryDmaBufModifiersEXT, "eglQueryDmaBufModifiersEXT");
++    // Необязательные расширения: драйверы мобильных GPU (Android) их часто не заявляют, а loadGLProc
++    // завершает процесс. Все использования ниже защищены проверкой расширения.
++    if (EGLEXTENSIONS.contains("EGL_EXT_image_dma_buf_import_modifiers")) {
++        loadGLProc(&m_proc.eglQueryDmaBufFormatsEXT, "eglQueryDmaBufFormatsEXT");
++        loadGLProc(&m_proc.eglQueryDmaBufModifiersEXT, "eglQueryDmaBufModifiersEXT");
++    }
+     loadGLProc(&m_proc.glEGLImageTargetTexture2DOES, "glEGLImageTargetTexture2DOES");
+-    loadGLProc(&m_proc.eglDebugMessageControlKHR, "eglDebugMessageControlKHR");
+-    loadGLProc(&m_proc.eglGetPlatformDisplayEXT, "eglGetPlatformDisplayEXT");
++    if (EGLEXTENSIONS.contains("EGL_KHR_debug"))
++        loadGLProc(&m_proc.eglDebugMessageControlKHR, "eglDebugMessageControlKHR");
++    if (EGLEXTENSIONS.contains("EGL_EXT_platform_base"))
++        loadGLProc(&m_proc.eglGetPlatformDisplayEXT, "eglGetPlatformDisplayEXT");
+     loadGLProc(&m_proc.eglCreateSyncKHR, "eglCreateSyncKHR");
+     loadGLProc(&m_proc.eglDestroySyncKHR, "eglDestroySyncKHR");
+     loadGLProc(&m_proc.eglDupNativeFenceFDANDROID, "eglDupNativeFenceFDANDROID");
+@@ -338,6 +349,12 @@ CHyprOpenGLImpl::CHyprOpenGLImpl() : m_drmFD(g_pCompositor->m_drmRenderNode.fd >
+     RASSERT(eglBindAPI(EGL_OPENGL_ES_API) != EGL_FALSE, "Couldn't bind to EGL's opengl ES API. This means your gpu driver f'd up. This is not a hyprland issue.");
+ 
+     bool success = false;
++#if defined(__ANDROID__)
++    // Android: EGL-дисплей — системный libEGL с драйвером устройства (EGL_DEFAULT_DISPLAY), см. initEGL().
++    // Ни EXT_platform_device, ни KHR_platform_gbm драйвер не предоставляет.
++    initEGL(false);
++    success = true;
++#else
+     if (EGLEXTENSIONS.contains("EXT_platform_device") || !m_proc.eglQueryDevicesEXT || !m_proc.eglQueryDeviceStringEXT) {
+         m_eglDevice = eglDeviceFromDRMFD(m_drmFD);
+ 
+@@ -364,6 +381,7 @@ CHyprOpenGLImpl::CHyprOpenGLImpl() : m_drmFD(g_pCompositor->m_drmRenderNode.fd >
+     }
+ 
+     RASSERT(success, "EGL does not support KHR_platform_gbm or EXT_platform_device, this is an issue with your gpu driver.");
++#endif
+ 
+     auto* const EXTENSIONS = rc<const char*>(glGetString(GL_EXTENSIONS));
+     RASSERT(EXTENSIONS, "Couldn't retrieve openGL extensions!");
+diff --git a/src/xwayland/XWaylandNoop.cpp b/src/xwayland/XWaylandNoop.cpp
+new file mode 100644
+index 0000000..b4c532a
+--- /dev/null
++++ b/src/xwayland/XWaylandNoop.cpp
+@@ -0,0 +1,19 @@
++// NO_XWAYLAND: остальной код композитора ссылается на CXWayland (указатель остаётся пустым) —
++// минимальные определения, чтобы он линковался без XWayland и заголовков xcb.
++#include "XWayland.hpp"
++
++CXWayland::CXWayland(const bool wantsEnabled) {
++    (void)wantsEnabled;
++    m_enabled = false;
++}
++
++bool CXWayland::enabled() {
++    return m_enabled;
++}
++
++void CXWayland::setCursor(unsigned char* pixData, uint32_t stride, const Vector2D& size, const Vector2D& hotspot) {
++    (void)pixData;
++    (void)stride;
++    (void)size;
++    (void)hotspot;
++}

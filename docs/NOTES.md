@@ -1,0 +1,175 @@
+# hyprland-android — сборка и состояние
+
+Цель: Hyprland (Wayland-композитор) напрямую на стоковом Android (bionic, root KernelSU), без Termux и контейнеров.
+Путь A (договорены 03.12): **свой бэкенд aquamarine** — EGL/gralloc/AHardwareBuffer как в `../qmlshell/qpa-hwcdrm`,
+вывод в KMS (`vs-drm`), ввод из `/dev/input`. Факты по железу — `../probe/FINDINGS.md`.
+
+Порядок работ: 1) фундамент — стек под bionic, бинарь `Hyprland` стартует и падает лишь на отсутствии бэкенда;
+2) бэкенд aquamarine; 3) ввод (тач как указатель, кнопки); 4) Wayland-клиенты (Qt + gralloc-буферы).
+
+## Устройство сборки
+
+| Где | Что |
+|---|---|
+| `fetch.sh`, `fetch2.sh` | загрузка исходников фиксированных релизов в `src/` (сделано 03.12) |
+| `scripts/env.sh` | окружение: NDK r29 (`29.0.14206865`), API 35, префикс на устройстве `/data/local/tmp/hypr`, хелперы `meson_cfg/meson_do`, `cmake_cfg/cmake_do`, `at_cfg/at_do`, `host_meson_*`, `host_cmake_*` |
+| `scripts/templates/*` | кросс-файл meson, тулчейн CMake, обёртки pkg-config (рендерятся в `build/`) |
+| `scripts/build.sh [пакеты]` | сборка; рецепт пакета — `scripts/pkg/<имя>.sh` с функцией `build_<имя>` (`-` → `_`) |
+| `scripts/patches/` | патчи исходников (в `src/` правим прямо в дереве, патч сохраняем сюда через `git diff`) |
+| `build/<pkg>/`, `logs/<pkg>.log` | каталоги сборки и логи (полный вывод последнего прогона) |
+| `out/root` + `/data/local/tmp/hypr` | staging-корень установки (DESTDIR) → потом на устройство |
+| `out/host` | нативные инструменты: `wayland-scanner`, позже `hyprwayland-scanner` |
+
+Запуск: `./scripts/build.sh` (всё по порядку) или `./scripts/build.sh glib cairo …` (отдельные пакеты).
+Каталог с пробелами в пути автоматически подменяется симлинком `~/Development/hyprland-android`.
+
+## Решения
+
+- **libc++ общая** (`libc++_shared.so` из NDK r29; кладём в `lib/` рядом с остальными), как у Qt для Android.
+- Префикс `/data/local/tmp/hypr` вшит в `.pc`, rpath (`$ORIGIN/../lib`) и пути данных; на устройстве достаточно
+  `LD_LIBRARY_PATH=/data/local/tmp/hypr/lib`.
+- meson: `system = 'linux'` (ядро Linux, bionic), хостовые инструменты ищутся через PATH.
+- pkg-config (Homebrew pkgconf): для цели — только наш префикс через `PKG_CONFIG_SYSROOT_DIR=out/root`;
+  **pkgconf добавляет sysroot-префикс ко всем переменным-путям** (`--variable=pkgdatadir` даёт путь на Mac — это нужно
+  CMake-проектам), поэтому путь к хостовому `wayland-scanner` в `.pc` записан без каталога (ищется в PATH).
+- Зависимости Hyprland 0.57.2, отсечённые по решению от 03.12: строим честно GLib/pango/cairo/…; патчами убираем
+  `librsvg`, `libmagic`, `gbm`, udev (libinput, aquamarine); заглушки вместо `libcanberra`, `libei/libeis`, `libXcursor`, `libuuid`.
+
+## Грабли (уже наступили)
+
+1. meson 1.12: секция кросс-файла — `[host_machine]` (с подчёркиванием); `[host-machine]` молча игнорируется,
+   и хостом становится macOS (библиотеки получаются `.dylib`-имен).
+2. meson 1.12: в `[built-in options]` кросс-файла нельзя задать `install_rpath` («Unknown option») — rpath через `cpp_link_args`.
+3. В meson 1.12 нет секции `[native binaries]`: нативные зависимости ищутся тем же pkg-config, что и целевые.
+4. wayland 1.26 при кросс-сборке требует `wayland-scanner.pc` с версией, совпадающей с проектом → хостовый
+   wayland строится первым, его `.pc` кладётся в целевой префикс (`pkg/wayland-host.sh`).
+5. Путь с пробелами ломает autotools («unsafe srcdir value»).
+
+## Состояние (05.12, ночь)
+
+- [x] Весь стек зависимостей собран (56 .so)
+- [x] aquamarine с бэкендом Android
+- [x] Hyprland собирается и работает на устройстве: рендер, ввод (тач→указатель), PAGE_FLIP-цикл 120 fps
+- [x] **Фикс (05.12): зависание цепочки кадров.** `scheduleFrame` откладывал кадр, пока flip в полёте, но на
+      завершение флипа (`onFlip`) кадр никто не перевыдавал → композитор «замирал» до следующего input-а
+      (уведомления не анимировались, прогрессбар двигался только под пальцем). Фикс: в `onFlip` после present,
+      если `needsFrame` стоит (`scheduleFrame` был отложен), выдаём frame event — как стоковый DRM-бэкенд
+      (CommitThread frameReady → events.frame). Проверено: уведомление рендерится ровно 120 fps без касаний,
+      по истечении — чистый VFR-простой.
+- [x] **Фикс (05.12): логи.** `debug.disable_logs` в этом Hyprland по умолчанию **true** — после загрузки конфига
+      все LOG() Hyprland молча выбрасываются, в runtime-логе остаются только строки aquamarine (у них свой
+      CLoggerConnection в обход CLogger::log). В `conf/hyprland-phone.lua`: `disable_logs=false`,
+      `enable_stdout_logs=true`, `disable_time=false`. Логер (hyprutils) на Android флушит файл построчно.
+- [x] scale 3 → 3.2: 2992/3 не делится нацело → notification «Invalid scale» каждые 5 с (то самое «уведомление
+      об ошибках» с прогрессбаром).
+- [x] **DMABUF (05.12): композитор оживлён.** PowerVR EGL (DXT-48-1536, GLES 3.2) НЕ заявляет
+      `EXT_image_dma_buf_import` и не даёт `eglQueryDmaBufFormatsEXT`, но реальный импорт
+      `eglCreateImageKHR(EGL_LINUX_DMA_BUF_EXT)` работает (пробник). Патч `OpenGL.cpp::initDRMFormats`:
+      тестовый импорт (64×64 AHardwareBuffer → fd → EGLImage) → при успехе форсим ext-флаги и строим таблицу
+      форматов {ABGR8888, XBGR8888, RGB565} × {LINEAR, INVALID} (BGRA-варианты из NDK выделить нельзя — не
+      рекламируем); `getModsForFormat` без query теперь отдаёт LINEAR вместо nullopt (раньше выкидывал все
+      форматы). Отключить: `HYPR_ANDROID_NO_DMABUF=1`. Клинкалось: `nativewindow` в Hyprland/CMakeLists.
+      ⇒ linux-dmabuf v5 + MesaDRM биндятся, клиенты могут слать dmabuf.
+- [~] **hypr-menu GPU-рендер (05.12, вечер): работает по записи панели; глазами на экране и тапами НЕ проверено.**
+      Клиентская стена — сам драйвер: единственный железный путь Qt 6.10 — `wayland-egl`, требует EGL-платформу
+      Wayland, которой у PowerVR Android EGL нет (только `EGL_KHR_platform_android`). Решение (архитектуру не менял):
+      свой wayland-клиент (`hypr-menu/waylandwm.cpp`: xdg-shell, linux-dmabuf v3, viewporter + fractional-scale,
+      wl_seat) + QQuickRenderControl → RHI/OpenGL → текстура = EGLImage буфера AHardwareBuffer → wl_buffer →
+      Hyprland импортирует. QPA-плагин `hyprheadless` (собирать против НАШИХ заголовков qtbase), `hypr-menu-sw` —
+      software-резерв. Копий пикселей в этом пути нет.
+      Что было сломано (жалоба: «тёмное, мерцает, вверх ногами») — причины, найденные записью панели:
+        «вверх ногами» — GL рисует снизу вверх, dma-buf ждёт строку 0 = верх → `rt.setMirrorVertically(true)`;
+        «тёмное и мерцает» — коммитился буфер, в который ничего не нарисовано (`sync()==false`), кадры чередовались
+          меню/пустой скрим; плюс рендер в буфер, который ещё показывает композитор;
+        «мыло + обрезанный текст» — буфер 408×923 растягивался ×3.2 → fractional-scale + viewporter: буфер =
+          ceil(logical×3.2), QML в физических пикселях (так он и написан).
+      Проверено записью кадров панели — того, что уходит в PAGE_FLIP (`AQ_PANEL_RECORD`): итоговый кадр
+      `docs/img/panel-final.png`; появление плавное; статичное окно не перерисовывается.
+      НЕ проверено: тапы (wl_seat → QMouseEvent, ввод умножается на scale), `hypr-menu-sw` с новым QML.
+      Инструменты: `sh scripts/menu-test.sh --no-deploy` (рестарт Hyprland с записью) → `sh scripts/panel-record.sh`
+      (запуск меню + отчёт по кадрам + PNG), `--no-start --poke` (снять уже открытое окно), `HYPR_MENU_DEBUG=1` —
+      кадры клиента. PNG из прореженных строк вводит в заблуждение («текст вверх ногами») — смотреть `panel-last.png`
+      из panel-record.py (строки восстановлены) или полные кадры.
+      Открытое:
+        • frame callback приходит не по vsync: ГИПОТЕЗА — наш `scheduleFrame` ставит needsFrame=true даже при
+          skipped, из-за чего `shouldRenderMonitor()` истинно в onPresented и Hyprland шлёт callbacks только на
+          кадре без damage; ждущий клиент виснет до постороннего кадра. Клиент обходит (таймаут callback 24 мс +
+          собственный pacing 8 мс), в бэкенде не чинил.
+        • `glFinish()` перед commit — вместо явной синхронизации (Hyprland: «DRM no syncobj support»).
+        • окно мапится невидимым ~340 мс (settle размера/масштаба + прогрев прозрачного слоя Quick), затем fade ~120 мс.
+        • конфиг на устройстве (`$R/home/.config/hypr/hyprland.lua`) deploy НЕ обновляет — правило
+          `hypr-menu-noframe` внесён вручную (cp из `share/hypr`).
+        • мусор на устройстве: `/data/local/tmp/hypr-menu-buggy`, `/data/local/tmp/dltest`, `rec.*.raw`.
+- [ ] Курсор: hyprcursor/XCursor темы нет («Hyprcursor failed loading theme ""») — курсор невидим/пустой;
+      прилично для тача, но для отладки полезен видимый курсор.
+- [ ] «NO PREFERRED MODE»: у DSI-коннектора ни один режим не помечен PREFERRED — Hyprland берёт первый
+      доступный. Можно в бэкенде помечать лучший режим флагом при сканировании.
+- [ ] `flip complete seq=0` всегда: vs-drm отдаёт seq=0 → presentation feedback для клиентов врёт (не критично,
+      клиентов пока нет). Первый флип после SETCRTC идёт ~850 мс (панель просыпается), дальше 3–6 мс.
+
+- [x] **Лаунчер (05.12): `app-launcher/`** — APK без Gradle (aapt2+javac+d8+apksigner, build.sh --install).
+      Кнопка «Запустить» → `su -c 'env … setsid sh hyprland.sh … &'`; галочки HYPR_TIMEOUT / TOUCH_AS_POINTER /
+      HYPR_NO_TAKEOVER; статус Hyprland+Android опрашивается раз в 2 с; кнопки SIGTERM / лог / restore.sh.
+      root через SukiSU: su скрыт от неодобренных приложений (exec даёт ENOENT) — после выдачи профиля Superuser
+      работает; в приложении su ищется по путям `/system/bin/su`, `/system/xbin/su`, `/data/adb/ksu/bin/su`.
+      Приложение гибнет вместе с zygote при захвате дисплея — так и задумано (скрипт detached, setsid).
+      E2E-проверено: запуск из приложения → захват → 120fps → HYPR_TIMEOUT=60 → возврат Android (rc=0).
+
+- [x] **hypr-menu (05.12):** QML power-меню как Wayland-клиент. Первый прогон не стартовал
+      (`CANNOT LINK` на `QRhiVulkanInitParams::preferredInstanceExtensions` — наш Gui без vulkan,
+      Quick из qmlshell с vulkan). Плюс JNI без VM, Android QFactoryLoader не видит xdg-shell
+      в подкаталоге, `pgrep -f` совпадал сам с собой. Разбор: `docs/hypr-menu.md`.
+      Проверено: окно `hypr-menu` мапится и получает focus.
+
+### Хронология прогона 3 (после фикса, 21:50:01–21:51:01, runtime-лог logs/device/run3.log)
+
+- 21:50:01 старт → master: true, режим 1344x2992@120 (кртц был неактивен, панель проснулась)
+- SETCRTC → первый PAGE_FLIP → ~850 мс до первого завершения флипа (панель/driver один раз)
+- 21:50:03–21:50:17: notification про scale рендерится **ровно 120 fps** (кадры без input), истёк → 2 кадра на
+  уборку → полный простой без ошибок
+- ввод: тач-event'ы (500=DOWN, 502=MOTION) → warp указателя → damage → кадры; цепочка не рвётся
+
+## Старое состояние (04.12, вечер)
+
+- [x] Весь стек зависимостей собран (56 .so): wayland, glib → pango/cairo, libdrm/libinput/libseat/libxkbcommon/…,
+      hypr* библиотеки, glslang, re2+abseil, lua 5.5, заглушки (canberra, eis, xcursor, uuid, gbm, **мини-libudev**, .pc для glesv2/egl)
+- [x] **aquamarine с бэкендом Android** (`src/aquamarine/src/backend/android/`, `src/allocator/Android.cpp`, опция `AQUAMARINE_ANDROID`):
+      KMS (legacy SETCRTC + PAGE_FLIP, событие vsync в цикле опроса), libinput path-бэкенд, аллокатор AHardwareBuffer → dmabuf
+- [ ] Hyprland: патчи (бэкенд ANDROID в списке, EGL_DEFAULT_DISPLAY, без hyprctl/start/xwayland/systemd) — сборка в процессе
+- [ ] Деплой (`scripts/deploy.sh`), лаунчер `launcher/hyprland.sh`, аварийный выход `launcher/keywatch.c`, конфиг `conf/hyprland-phone.lua`
+- [ ] Первый запуск на устройстве
+
+Решения по бэкенду (шаг 2):
+- Буфер = AHardwareBuffer (RGBA_8888, usage `GPU_SAMPLED_IMAGE|GPU_COLOR_OUTPUT|CPU_READ_OFTEN` + `COMPOSER_OVERLAY` для scanout) → LINEAR;
+  для рендерера это dmabuf (fd[0] из native handle, stride*4, модификатор LINEAR) — импорт `EGL_LINUX_DMA_BUF_EXT` работает
+  (пробник `probe/egl-import-test`), Hyprland на импорте не патчится. KMS: `PRIME_FD_TO_HANDLE` + `ADDFB2`.
+- Вывод: один выход на первый подключённый коннектор (DSI). Если CRTC активен (SurfaceFlinger ещё жив) — берём его режим,
+  иначе предпочитаемый режим панели. `commit()`: SETCRTC (первый кадр/смена режима) или PAGE_FLIP; пока flip висит — ждём (≤250 мс).
+  Программный курсор (плоскости курсора нет). `scheduleFrame` не будит Hyprland, пока кадр в полёте.
+- Ввод: libinput через наш `scripts/stubs/libudev` (sysfs, ID_INPUT_* по capabilities). gpio_keys (громкость/питание) libinput
+  не считает клавиатурой (нет KEY_Q..KEY_P) — кнопки в Hyprland не попадают; аварийный выход делает `keywatch` (evdev напрямую).
+  `AQUAMARINE_TOUCH_AS_POINTER=1` — первый палец двигает виртуальный указатель.
+
+Грабли продолжение:
+9. Файл `version` в корне дерева Hyprland перекрывает стандартный `<version>` libc++ (он включается из `<string>`/`<limits>`):
+   корень дерева можно добавлять только как quote-include (`-iquote`), не `-I`.
+10. CMake `FindOpenGL` на Android требует `OPENGL_INCLUDE_DIR` (GL/gl.h) даже для `COMPONENTS GLES3` — в тулчейне
+    `scripts/templates/toolchain.cmake.in` переменные OPENGL_* заполнены из sysroot заранее.
+11. meson-проекты с `werror=true` в default_options: `-Dwerror=false` в командной строке.
+12. xkeyboard-config ≥2.49 ставится в `share/xkeyboard-config-2` (не `share/X11/xkb`); libxkbcommon собран с этим путём.
+13. apt-подобных «обязательных» тестов в aquamarine нет: `tests/` (CommitThread) тянут DRM-бэкенд — отключены с `AQUAMARINE_ANDROID`.
+14. macOS `env` не умеет `-u` `env` не умеет `-u` — для хостовых сборок функция `host_env` (env.sh).
+7. Каталог исходников пакета можно задать `pkgdir=` (абсолютный или относительно `src/`), например `pkgdir=$SCRIPTS/stubs`.
+8. glaze: `-Dglaze_DEVELOPER_MODE=OFF -DBUILD_TESTING=OFF`, иначе собирает fuzzing-тесты с libFuzzer.
+
+### План бэкенда aquamarine (шаг 2), из изучения исходников
+
+- Точка входа: `CBackend::create()` (`aquamarine/src/backend/Backend.cpp`) — добавить `AQ_BACKEND_ANDROID`;
+  там же аллокатор жёстко `CGBMAllocator::create(fd)` для любого `drmFD() >= 0` — заменить на `preferredAllocator()`.
+  Hyprland (`src/Compositor.cpp:316`) запрашивает HEADLESS (mandatory) + DRM + WAYLAND — на Android добавить ANDROID.
+- Шаблон бэкенда — `Headless.cpp` (самый простой полный), интерфейс — `IBackendImplementation` (Backend.hpp).
+- Из сборки aquamarine убрать: `src/backend/drm/*`, `Session.cpp` (libseat+udev), `Wayland.cpp`, `allocator/GBM.cpp`.
+- Hyprland импортирует буферы через `eglCreateImageKHR(EGL_LINUX_DMA_BUF_EXT)` (OpenGL.cpp `bindAquamarineBuffer`) —
+  EGL этой PowerVR не заявляет `EXT_image_dma_buf_import` → нужен импорт через `EGL_NATIVE_BUFFER_ANDROID`
+  (`AHardwareBuffer_to_ANativeWindowBuffer` из libnativewindow по dlsym), как в `qmlshell/qpa-hwcdrm`.
+- EGL-дисплей Hyprland создаёт через `EGL_PLATFORM_GBM/DEVICE` (`initEGL`) — на Android нужен `EGL_DEFAULT_DISPLAY`.

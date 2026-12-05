@@ -1,0 +1,18 @@
+diff --git a/meson.build b/meson.build
+index 7a0e4a8..6a25358 100644
+--- a/meson.build
++++ b/meson.build
+@@ -159,8 +159,11 @@ if get_option('libseat-logind') != 'disabled'
+ endif
+ 
+ # needed for cross-compilation
+-realtime = meson.get_compiler('c').find_library('rt')
+-private_deps += realtime
++# Android (bionic): librt нет, clock_gettime & co. живут в libc
++realtime = meson.get_compiler('c').find_library('rt', required: false)
++if realtime.found()
++	private_deps += realtime
++endif
+ 
+ if with_builtin
+ 	libseat_c_args += '-DBUILTIN_ENABLED=1'

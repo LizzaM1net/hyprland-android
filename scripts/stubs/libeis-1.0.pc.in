@@ -1,0 +1,9 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: libeis-1.0
+Description: libeis stub for Android (no emulated input server)
+Version: 1.6.0
+Libs: -L${libdir} -leis-1
+Cflags: -I${includedir}/libeis-1.0

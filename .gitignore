@@ -1,0 +1,15 @@
+# Fetched upstream sources (fixed releases); all local changes are captured
+# in scripts/patches/ — see docs/NOTES.md
+/src/
+
+# Build directories and staging/install roots
+/build/
+/out/
+/hypr-menu/build/
+/app-launcher/build/
+
+# Run logs, device dumps, screen recordings (docs embed their screenshots in docs/img/)
+/logs/
+
+# macOS
+.DS_Store
