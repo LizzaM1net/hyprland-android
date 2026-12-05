@@ -10,7 +10,7 @@
 #
 # Переменные:
 #   HYPR_TIMEOUT=30              завершить через 30 с
-#   AQUAMARINE_TOUCH_AS_POINTER=1 тач двигает курсор (для клиентов без поддержки touch)
+#   тач идёт нативно: libinput → ITouch → Hyprland → wl_touch (Qt обрабатывает сам)
 #   AQUAMARINE_DRM_CARD=/dev/dri/card0
 #   HYPRLAND_ARGS="..."          доп. аргументы Hyprland
 R=/data/local/tmp/hypr
@@ -23,7 +23,6 @@ export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_CACHE_HOME="$HOME/.cache"
 export XDG_RUNTIME_DIR="$R/run"
 export XKB_CONFIG_ROOT="${XKB_CONFIG_ROOT:-$R/share/xkeyboard-config-2}"
-export AQUAMARINE_TOUCH_AS_POINTER="${AQUAMARINE_TOUCH_AS_POINTER:-1}"
 mkdir -p "$XDG_CONFIG_HOME/hypr" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" 2>/dev/null
 chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null
 # конфиг по умолчанию — телефонный

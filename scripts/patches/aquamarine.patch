@@ -118,10 +118,10 @@ index 0000000..7dc36de
 +}
 diff --git a/include/aquamarine/backend/Android.hpp b/include/aquamarine/backend/Android.hpp
 new file mode 100644
-index 0000000..4718ff7
+index 0000000..a5c51bd
 --- /dev/null
 +++ b/include/aquamarine/backend/Android.hpp
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,196 @@
 +#pragma once
 +#include <chrono>
 +#include <cstdint>
@@ -222,6 +222,29 @@ index 0000000..4718ff7
 +        Hyprutils::Memory::CWeakPointer<CAndroidBackend>                   backend;
 +        Hyprutils::Memory::CWeakPointer<CAndroidOutput>                    self;
 +
++        // AQ_PANEL_RECORD=<префикс> — отладочная запись кадров, уходящих в панель (то, что видит
++        // пользователь). Запуск по «arm-файлу» <префикс>.arm: следующие N кадров запоминаются в RAM
++        // (каждая step-я строка — чтобы не мешать таймингу) и пишутся одним файлом <префикс>.stripes.
++        // AQ_PANEL_RECORD_FRAMES (24), _STEP (16), _FULL=<номер> — весь кадр в <префикс>.<номер>.raw,
++        // _FULL_STEP=<N> — полный кадр каждые N кадров (в RAM, выгружаются в конце),
++        // _TIMEOUT_MS (2000) — закрыть запись на первом кадре после таймаута (у статичной сцены кадров мало).
++        std::string                                                  dumpPrefix;
++        std::string                                                  dumpArmFile;
++        int                                                          dumpFrames = 24, dumpStep = 16;
++        uint32_t                                                     dumpFull = UINT32_MAX;
++        int                                                          dumpLeft = 0;
++        int                                                          dumpTimeoutMs = 2000;
++        uint32_t                                                     dumpIndex = 0;
++        std::chrono::steady_clock::time_point                        dumpStarted;
++        std::vector<uint32_t>                                        dumpTimes;   // мс от старта записи
++        std::vector<std::vector<uint8_t>>                            dumpStripes;
++        int                                                          dumpFullStep = 0;             // полный кадр каждые N кадров (в RAM)
++        std::vector<std::pair<uint32_t, std::vector<uint8_t>>>      dumpFulls;
++        size_t                                                       dumpRowBytes = 0;
++        uint32_t                                                     dumpWidth = 0, dumpHeight = 0;
++        void                                                         dumpScanoutFrame(const Hyprutils::Memory::CSharedPointer<IBuffer>& buffer);
++        void                                                         flushPanelRecord();
++
 +      private:
 +        bool modeset(const Hyprutils::Memory::CSharedPointer<IBuffer>& buffer, const drmModeModeInfo& mode);
 +        bool disable();
@@ -236,6 +259,14 @@ index 0000000..4718ff7
 +      public:
 +        CAndroidBackend(Hyprutils::Memory::CSharedPointer<CBackend> backend_);
 +        ~CAndroidBackend() override;
++
++        // AQ_PANEL_RECORD: таймер закрытия записи кадров панели. Живёт в бэкенде, а не в output:
++        // Hyprland запрашивает pollFDs() один раз, до появления output'ов. У статичной сцены кадров
++        // нет — закрыть запись больше нечем.
++        Hyprutils::OS::CFileDescriptor                               recordTimerFd;
++        Hyprutils::Memory::CSharedPointer<SPollFD>                   recordPoll;
++        void                                                         armPanelRecordTimer(int ms);
++        void                                                         onPanelRecordTimeout();
 +
 +        eBackendType                                               type() override;
 +        bool                                                       start() override;
@@ -282,8 +313,6 @@ index 0000000..4718ff7
 +        std::vector<Hyprutils::Memory::CSharedPointer<IKeyboard>> keyboards;
 +        std::vector<Hyprutils::Memory::CSharedPointer<IPointer>>  pointers;
 +        std::vector<Hyprutils::Memory::CSharedPointer<ITouch>>    touches;
-+        bool                                                      touchAsPointer = false; // тач двигает виртуальный указатель
-+        Hyprutils::Memory::CSharedPointer<IPointer>               touchPointer;
 +
 +      private:
 +        Hyprutils::Memory::CSharedPointer<SPollFD> libinputPoll, drmPoll;
@@ -625,10 +654,10 @@ index dbd7147..4dc4225 100644
  // Yoinked from wlroots, render/allocator/allocator.c
 diff --git a/src/backend/android/Android.cpp b/src/backend/android/Android.cpp
 new file mode 100644
-index 0000000..5113b9a
+index 0000000..1d17960
 --- /dev/null
 +++ b/src/backend/android/Android.cpp
-@@ -0,0 +1,955 @@
+@@ -0,0 +1,1089 @@
 +// Бэкенд Android для aquamarine: вывод через KMS (vs-drm), ввод через libinput (path-бэкенд),
 +// буферы — AHardwareBuffer (gralloc), см. allocator/Android.cpp. Ни udev, ни libseat, ни GBM на
 +// устройстве нет: работаем от root, DRM master берём сами, устройства перечисляем по /dev/input и /dev/dri.
@@ -641,12 +670,17 @@ index 0000000..5113b9a
 +
 +#include <algorithm>
 +#include <cerrno>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
 +#include <cstring>
 +#include <filesystem>
 +#include <format>
 +#include <linux/input-event-codes.h>
 +#include <poll.h>
++#include <sys/timerfd.h>
 +#include <unistd.h>
++#include <vector>
 +
 +#include "FormatUtils.hpp"
 +
@@ -929,6 +963,122 @@ index 0000000..5113b9a
 +    return true;
 +}
 +
++// ---------------- AQ_PANEL_RECORD: запись кадров, уходящих в панель ----------------
++// Отладка «что реально видит пользователь»: LCD-кадр, который бэкенд отдаёт в PAGE_FLIP/SETCRTC.
++// См. комментарий в Android.hpp. Запись специально лёгкая (каждая step-я строка, всё в RAM, файл в конце),
++// чтобы не менять тайминги композитора.
++static int aqEnvInt(const char* name, int def) {
++    const char* v = getenv(name);
++    return v && *v ? atoi(v) : def;
++}
++
++void Aquamarine::CAndroidOutput::dumpScanoutFrame(const SP<IBuffer>& buffer) {
++    if (dumpPrefix.empty()) {
++        const char* prefix = getenv("AQ_PANEL_RECORD");
++        if (!prefix || !*prefix)
++            return;
++        dumpPrefix     = prefix;
++        dumpArmFile    = dumpPrefix + ".arm";
++        dumpFrames     = std::max(1, aqEnvInt("AQ_PANEL_RECORD_FRAMES", 24));
++        dumpStep       = std::max(1, aqEnvInt("AQ_PANEL_RECORD_STEP", 16));
++        dumpFull       = sc<uint32_t>(aqEnvInt("AQ_PANEL_RECORD_FULL", -1));
++        dumpFullStep   = std::max(0, aqEnvInt("AQ_PANEL_RECORD_FULL_STEP", 0));
++        dumpTimeoutMs  = std::max(100, aqEnvInt("AQ_PANEL_RECORD_TIMEOUT_MS", 2000));
++    }
++
++    const auto now = std::chrono::steady_clock::now();
++
++    if (dumpLeft <= 0) {
++        if (access(dumpArmFile.c_str(), R_OK) != 0)
++            return;
++        unlink(dumpArmFile.c_str()); // one-shot: снятие стартует с ближайшего кадра
++        dumpLeft    = dumpFrames;
++        dumpIndex   = 0;
++        dumpStarted = now;
++        dumpTimes.clear();
++        dumpStripes.clear();
++        dumpFulls.clear();
++        if (auto b = backend.lock())
++            b->armPanelRecordTimer(dumpTimeoutMs);
++    } else if (now - dumpStarted > std::chrono::milliseconds(dumpTimeoutMs)) {
++        dumpLeft = 0; // кадров меньше запрошенного (статичная сцена) — закрываем по таймауту
++        flushPanelRecord();
++        return;
++    }
++    dumpLeft--;
++
++    const auto attrs     = buffer->dmabuf();
++    uint8_t*  ptr        = std::get<0>(buffer->beginDataPtr(0));
++    const auto recordRow = attrs.strides[0];
++    const auto width     = sc<uint32_t>(attrs.size.x), height = sc<uint32_t>(attrs.size.y);
++
++    if (!ptr) {
++        backend.lock()->log(AQ_LOG_ERROR, "android: panel record: buffer is not CPU-mappable");
++        buffer->endDataPtr();
++        return;
++    }
++
++    std::vector<uint8_t> stripe;
++    stripe.reserve((height / dumpStep + 1) * recordRow);
++    for (uint32_t y = 0; y < height; y += sc<uint32_t>(dumpStep))
++        stripe.insert(stripe.end(), ptr + sc<size_t>(y) * recordRow, ptr + sc<size_t>(y + 1) * recordRow);
++    dumpRowBytes = recordRow;
++    dumpWidth    = width;
++    dumpHeight   = height;
++    dumpStripes.push_back(std::move(stripe));
++    dumpTimes.push_back(sc<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(now - dumpStarted).count()));
++
++    if (dumpIndex == dumpFull) {
++        const std::string path = std::format("{}.{}.raw", dumpPrefix, dumpIndex);
++        if (FILE* f = fopen(path.c_str(), "wb"); f) {
++            fwrite(ptr, 1, sc<size_t>(recordRow) * height, f);
++            fclose(f);
++        }
++    } else if (dumpFullStep > 0 && dumpIndex % sc<uint32_t>(dumpFullStep) == 0)
++        dumpFulls.emplace_back(dumpIndex, std::vector<uint8_t>(ptr, ptr + sc<size_t>(recordRow) * height));
++
++    buffer->endDataPtr();
++    dumpIndex++;
++
++    if (dumpLeft == 0)
++        flushPanelRecord();
++}
++
++// Файл <префикс>.stripes: u32 frames, rowsPerFrame, rowBytes, step, width, height; u32 tsMs[frames];
++// затем кадры подряд (каждая step-я строка). Читает scripts/panel-record.py.
++void Aquamarine::CAndroidOutput::flushPanelRecord() {
++    if (dumpStripes.empty())
++        return;
++
++    const uint32_t    rows    = sc<uint32_t>(dumpStripes.front().size() / dumpRowBytes);
++    const uint32_t    hdr[]   = {sc<uint32_t>(dumpStripes.size()), rows, sc<uint32_t>(dumpRowBytes), sc<uint32_t>(dumpStep), dumpWidth, dumpHeight};
++    const std::string path    = dumpPrefix + ".stripes";
++    bool              ok      = false;
++    if (FILE* f = fopen(path.c_str(), "wb"); f) {
++        ok = fwrite(hdr, sizeof(hdr), 1, f) == 1;
++        ok = ok && fwrite(dumpTimes.data(), sizeof(uint32_t), dumpTimes.size(), f) == dumpTimes.size();
++        for (const auto& s : dumpStripes)
++            ok = ok && fwrite(s.data(), s.size(), 1, f) == 1;
++        ok = fclose(f) == 0 && ok;
++    }
++    for (auto const& [idx, frame] : dumpFulls) {
++        const std::string fpath = std::format("{}.{}.raw", dumpPrefix, idx);
++        if (FILE* f = fopen(fpath.c_str(), "wb"); f) {
++            ok = fwrite(frame.data(), 1, frame.size(), f) == frame.size() && ok;
++            fclose(f);
++        }
++    }
++    backend.lock()->log(ok ? AQ_LOG_DEBUG : AQ_LOG_ERROR,
++                        std::format("android: panel record: {} frames (+{} full) in {} ms -> {} ({})", dumpStripes.size(), dumpFulls.size(), dumpTimes.back(), path,
++                                    ok ? "ok" : "write failed"));
++    dumpStripes.clear();
++    dumpTimes.clear();
++    dumpFulls.clear();
++    dumpLeft = 0;
++    if (auto b = backend.lock()) // снято по числу кадров раньше таймаута — выключаем
++        b->armPanelRecordTimer(0);
++}
++
 +bool Aquamarine::CAndroidOutput::commit() {
 +    auto b = backend.lock();
 +    if (!b)
@@ -963,6 +1113,7 @@ index 0000000..5113b9a
 +        if (enabledState || crtcOwn)
 +            ok = disable();
 +    } else if (buffer) {
++        dumpScanoutFrame(buffer);
 +        uint32_t fb = 0;
 +        if (!crtcOwn) {
 +            b->log(AQ_LOG_DEBUG, "commit: modeset (SETCRTC)");
@@ -1088,7 +1239,30 @@ index 0000000..5113b9a
 +}
 +
 +Aquamarine::CAndroidBackend::CAndroidBackend(SP<CBackend> backend_) : backend(backend_) {
-+    touchAsPointer = getenv("AQUAMARINE_TOUCH_AS_POINTER") != nullptr;
++    if (getenv("AQ_PANEL_RECORD"))
++        recordTimerFd = CFileDescriptor{timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK)};
++}
++
++// ms > 0 — взвести таймер закрытия записи кадров панели; 0 — снять
++void Aquamarine::CAndroidBackend::armPanelRecordTimer(int ms) {
++    if (!recordTimerFd.isValid())
++        return;
++    itimerspec t{};
++    t.it_value.tv_sec  = ms / 1000;
++    t.it_value.tv_nsec = (ms % 1000) * 1000000L;
++    timerfd_settime(recordTimerFd.get(), 0, &t, nullptr);
++}
++
++void Aquamarine::CAndroidBackend::onPanelRecordTimeout() {
++    uint64_t expirations = 0;
++    if (read(recordTimerFd.get(), &expirations, sizeof(expirations)) < 0)
++        return;
++    for (auto const& out : outputs) {
++        if (!out)
++            continue;
++        out->dumpLeft = 0; // снято меньше кадров, чем запрошено (сцена статична)
++        out->flushPanelRecord();
++    }
 +}
 +
 +Aquamarine::CAndroidBackend::~CAndroidBackend() {
@@ -1223,15 +1397,7 @@ index 0000000..5113b9a
 +        return false;
 +    }
 +
-+    if (touchAsPointer) {
-+        // виртуальный указатель, который двигает первый палец (для клиентов без touch)
-+        auto dev     = makeShared<SAndroidInputDevice>();
-+        dev->pointer = makeShared<CAndroidPointer>(nullptr, "Touchscreen pointer emulation");
-+        dev->name    = dev->pointer->getName();
-+        touchPointer = dev->pointer;
-+        inputDevices.emplace_back(dev);
-+    }
-+    log(AQ_LOG_DEBUG, std::format("input: {} devices (touch as pointer: {})", inputDevices.size(), touchAsPointer));
++    log(AQ_LOG_DEBUG, std::format("input: {} devices (touch native)", inputDevices.size()));
 +    return true;
 +}
 +
@@ -1375,14 +1541,6 @@ index 0000000..5113b9a
 +                    case LIBINPUT_EVENT_TOUCH_CANCEL: dev->touch->events.cancel.emit(ITouch::SCancelEvent{.timeMs = time, .touchID = slot}); break;
 +                    default: break;
 +                }
-+                // эмуляция указателя первым пальцем
-+                if (touchPointer && slot == 0) {
-+                    touchPointer->events.warp.emit(IPointer::SWarpEvent{.timeMs = time, .absolute = pos});
-+                    if (eventType == LIBINPUT_EVENT_TOUCH_DOWN || eventType == LIBINPUT_EVENT_TOUCH_UP || eventType == LIBINPUT_EVENT_TOUCH_CANCEL)
-+                        touchPointer->events.button.emit(
-+                            IPointer::SButtonEvent{.timeMs = time, .button = BTN_LEFT, .pressed = eventType == LIBINPUT_EVENT_TOUCH_DOWN});
-+                    touchPointer->events.frame.emit();
-+                }
 +                break;
 +            }
 +            case LIBINPUT_EVENT_TOUCH_FRAME:
@@ -1453,6 +1611,11 @@ index 0000000..5113b9a
 +        if (!libinputPoll)
 +            libinputPoll = makeShared<SPollFD>(libinputFd.get(), [this]() { dispatchLibinput(); });
 +        result.emplace_back(libinputPoll);
++    }
++    if (recordTimerFd.isValid()) {
++        if (!recordPoll)
++            recordPoll = makeShared<SPollFD>(recordTimerFd.get(), [this]() { onPanelRecordTimeout(); });
++        result.emplace_back(recordPoll);
 +    }
 +    return result;
 +}
