@@ -126,10 +126,12 @@
       в hypr-vsync всё ещё ломалась ступенькой — и на Qt, и на tear-egl (wayland-egl без Qt),
       и на tear-shm (wl_shm, без EGL). Значит композитор: `drmModePageFlip` у vs-drm не ждёт
       implicit GEM-fence у AHardwareBuffer, панель читает буфер, пока GPU его ещё пишет.
-      Фикс: `glFinish()` в `GLRenderer::endRender` на Android перед commit; бэкенд дополнительно
-      `poll()` native fence fd, если Hyprland его выставил. Линия ровная. Цена: tear-egl
-      ~120 → ~84 FPS (`glFinish` сериализует CPU/GPU). Дальше — ждать только fence, без glFinish.
-      Клиенты: `hypr-vsync/` (Qt, градиент + полоса + FPS), `ws-egl/test/tear-{egl,shm}`.
+      Фикс: Hyprland после кадра экспортирует EGL native fence (`EGL_ANDROID_native_fence_sync`);
+      aquamarine `poll()` этого fd перед PAGE_FLIP. Кадр стартует с vsync, не через idle
+      (idle давал 4–8 мс дыру → лок 60 Гц). Проверено: 120/120 коммитов с fence, miss=0,
+      wait ~15 µs–3 мс. `tear-egl` 115–119 FPS / композитор 116–120 flips/s, линия ровная.
+      `hypr-vsync` (Qt) держит ~60: лишний dmabuf 1680×3740 (scale 3.2 округляется до 4).
+      `debug.damage_tracking` оставлен дефолт 2. Клиенты: `hypr-vsync/`, `ws-egl/test/tear-{egl,shm}`.
       Запись кадров: `scripts/vsync-record.sh` (нужен `AQ_PANEL_RECORD` у Hyprland).
 - [x] **qtbase пересобран с vulkan ON — стаб удалён (05.12, ночь).** Gui экспортирует
       397 vulkan-символов (`QRhiVulkanInitParams::preferredInstanceExtensions` на месте),

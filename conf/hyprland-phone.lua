@@ -18,9 +18,6 @@ hl.config({
         enable_stdout_logs = true, -- весь лог — в hyprland.log лаунчера
         disable_logs       = false, -- иначе после загрузки конфига LOG() Hyprland молча выбрасывается (дефолт true!)
         disable_time       = false, -- таймштампы в логе
-        -- Qt wayland-egl шлёт мелкий damage у повёрнутой полосы → старый кадр полосы
-        -- остаётся в свопчейне (два куска линии на одном кадре). Пока рисуем весь монитор.
-        damage_tracking    = 0,
     },
     general = {
         gaps_in     = 2,

@@ -118,7 +118,7 @@ index 0000000..7dc36de
 +}
 diff --git a/include/aquamarine/backend/Android.hpp b/include/aquamarine/backend/Android.hpp
 new file mode 100644
-index 0000000..a5c51bd
+index 0000000..c871175
 --- /dev/null
 +++ b/include/aquamarine/backend/Android.hpp
 @@ -0,0 +1,196 @@
@@ -210,7 +210,7 @@ index 0000000..a5c51bd
 +        void     onFlip(uint32_t seq, uint64_t usec); // PAGE_FLIP_COMPLETE
 +        void     releaseFb(uint32_t fbID);
 +
-+        bool                                                       enabledState = false, flipPending = false, frameScheduled = false;
++        bool                                                       enabledState = false, flipPending = false, frameScheduled = false, inWaitFlip = false;
 +        uint32_t                                                   seq = 0, lastFlipSeq = 0;
 +        int                                                        refreshHz = 60000; // mHz
 +        std::chrono::steady_clock::time_point                      lastFrame = std::chrono::steady_clock::now();
@@ -667,10 +667,10 @@ index dbd7147..4dc4225 100644
  // Yoinked from wlroots, render/allocator/allocator.c
 diff --git a/src/backend/android/Android.cpp b/src/backend/android/Android.cpp
 new file mode 100644
-index 0000000..65042ff
+index 0000000..8aefea2
 --- /dev/null
 +++ b/src/backend/android/Android.cpp
-@@ -0,0 +1,1115 @@
+@@ -0,0 +1,1142 @@
 +// Бэкенд Android для aquamarine: вывод через KMS (vs-drm), ввод через libinput (path-бэкенд),
 +// буферы — AHardwareBuffer (gralloc), см. allocator/Android.cpp. Ни udev, ни libseat, ни GBM на
 +// устройстве нет: работаем от root, DRM master берём сами, устройства перечисляем по /dev/input и /dev/dri.
@@ -876,21 +876,29 @@ index 0000000..65042ff
 +    {
 +        auto b = backend.lock();
 +        if (b)
-+            b->log(AQ_LOG_DEBUG, std::format("output {}: flip complete seq={}", name, seq_));
++            b->log(AQ_LOG_TRACE, std::format("output {}: flip complete seq={}", name, seq_));
 +    }
 +
-+    static uint64_t   frames = 0, lastReport = 0, dumpAt = 0, dumpEvery = 0;
++    static uint64_t   frames = 0, dumpAt = 0, dumpEvery = 0;
 +    static const bool wantDump = getenv("AQUAMARINE_FRAME_DUMP") != nullptr;
 +    if (wantDump && !dumpAt) {
 +        dumpAt    = getenv("AQUAMARINE_FRAME_DUMP_N") ? atoll(getenv("AQUAMARINE_FRAME_DUMP_N")) : 90;
 +        dumpEvery = getenv("AQUAMARINE_FRAME_DUMP_EVERY") ? atoll(getenv("AQUAMARINE_FRAME_DUMP_EVERY")) : 0;
 +    }
 +    frames++;
-+    if (!lastReport)
-+        lastReport = usec;
-+    else if (usec - lastReport >= 1000000ULL) {
-+        fprintf(stderr, "aquamarine/android: %llu flips/s\n", (unsigned long long)(frames * 1000000ULL / (usec - lastReport)));
-+        frames = 0, lastReport = usec;
++    {
++        // vs-drm отдаёт seq=0/usec=0 — для FPS берём CLOCK_MONOTONIC.
++        static auto lastReport = std::chrono::steady_clock::now();
++        static uint64_t flipsInSec = 0;
++        flipsInSec++;
++        const auto now = std::chrono::steady_clock::now();
++        if (now - lastReport >= std::chrono::seconds(1)) {
++            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - lastReport).count();
++            fprintf(stderr, "aquamarine/android: %llu flips/s\n",
++                    (unsigned long long)(flipsInSec * 1000ULL / std::max<int64_t>(ms, 1)));
++            flipsInSec = 0;
++            lastReport = now;
++        }
 +    }
 +    if (wantDump && frames == dumpAt || (dumpEvery && frames % dumpEvery == 0))
 +        dumpFrame(lastBuffer, getenv("AQUAMARINE_FRAME_DUMP"));
@@ -912,10 +920,19 @@ index 0000000..65042ff
 +        .flags     = FLIP_FLAGS,
 +    });
 +
-+    // кадр, запрошенный во время полёта флипа (scheduleFrame тогда отложил): выдаем событие сейчас, иначе цепочка
-+    // кадров рвётся до следующего input-а. У стокового DRM-бэкенда то же делает CommitThread (frameReady → events.frame).
-+    if (needsFrame && enabledState && !frameScheduled && !flipPending)
-+        armFrameEvent("deferred while flip was in flight");
++    // кадр, запрошенный во время полёта флипа (scheduleFrame тогда отложил).
++    // Idle после vsync даёт 4–8 мс дыру и на 120 Гц лочит 60. Из waitFlip не
++    // эмитим: иначе вложенный render внутри commit.
++    if (needsFrame && enabledState && !frameScheduled && !flipPending) {
++        if (inWaitFlip)
++            armFrameEvent("deferred while waitFlip");
++        else {
++            frameScheduled = true;
++            lastFrame      = std::chrono::steady_clock::now();
++            events.frame.emit();
++            frameScheduled = false;
++        }
++    }
 +}
 +
 +// vs-drm drmModePageFlip has no IN_FENCE_FD. Hyprland still exports an EGL
@@ -935,10 +952,10 @@ index 0000000..65042ff
 +}
 +
 +bool Aquamarine::CAndroidOutput::waitFlip(int timeoutMs) {
-+    auto      b         = backend.lock();
-+    const auto startedAt = std::chrono::steady_clock::now();
++    auto b = backend.lock();
 +    if (!b || !flipPending)
 +        return true;
++    inWaitFlip = true;
 +    pollfd p = {b->drmFd.get(), POLLIN, 0};
 +    while (flipPending) {
 +        int r = poll(&p, 1, timeoutMs);
@@ -948,11 +965,9 @@ index 0000000..65042ff
 +            break;
 +        b->dispatchDrm();
 +    }
++    inWaitFlip = false;
 +    if (flipPending)
 +        b->log(AQ_LOG_ERROR, "android: timed out waiting for the page flip");
-+    else
-+        b->log(AQ_LOG_DEBUG,
-+               std::format("output {}: waitFlip took {} ms", name, std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startedAt).count()));
 +    return !flipPending;
 +}
 +
@@ -1142,30 +1157,42 @@ index 0000000..65042ff
 +        if (enabledState || crtcOwn)
 +            ok = disable();
 +    } else if (buffer) {
-+        dumpScanoutFrame(buffer);
-+        const int gpuFence = (STATE.committed & COutputState::AQ_OUTPUT_STATE_EXPLICIT_IN_FENCE) ? STATE.explicitInFence : -1;
-+        if (gpuFence >= 0) {
-+            if (!waitPollFd(gpuFence, 250))
-+                b->log(AQ_LOG_ERROR, "android: timed out waiting for GPU in-fence before PAGE_FLIP");
-+        } else {
-+            static bool warnedNoFence = false;
-+            if (!warnedNoFence) {
-+                warnedNoFence = true;
-+                b->log(AQ_LOG_WARNING, "android: no GPU in-fence on commit; scanout may race the renderer");
-+            }
-+        }
 +        uint32_t fb = 0;
 +        if (!crtcOwn) {
 +            b->log(AQ_LOG_DEBUG, "commit: modeset (SETCRTC)");
++            dumpScanoutFrame(buffer);
 +            ok = modeset(buffer, mode); // первый кадр или после отключения: SETCRTC (синхронный)
 +        } else {
 +            if (ok && !waitFlip(250))
 +                ok = false;
++            const int gpuFence = (STATE.committed & COutputState::AQ_OUTPUT_STATE_EXPLICIT_IN_FENCE) ? STATE.explicitInFence : -1;
++            static uint32_t fenceOk = 0, fenceMiss = 0, fenceUs = 0;
++            if (ok && gpuFence >= 0) {
++                const auto t0 = std::chrono::steady_clock::now();
++                if (!waitPollFd(gpuFence, 250))
++                    b->log(AQ_LOG_ERROR, "android: timed out waiting for GPU in-fence before PAGE_FLIP");
++                const auto us = (uint32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count();
++                fenceOk++;
++                fenceUs += us;
++                if (fenceOk == 1)
++                    b->log(AQ_LOG_DEBUG, std::format("android: GPU in-fence fd={} (poll before PAGE_FLIP, first wait {} us)", gpuFence, us));
++            } else if (ok && gpuFence < 0) {
++                fenceMiss++;
++                if (fenceMiss == 1)
++                    b->log(AQ_LOG_WARNING, "android: no GPU in-fence on commit; scanout may race the renderer");
++            }
++            if (fenceOk + fenceMiss >= 120) {
++                b->log(AQ_LOG_DEBUG,
++                       std::format("android: gpu fence last 120 commits: ok={} miss={} avg wait {} us", fenceOk, fenceMiss,
++                                   fenceOk ? fenceUs / fenceOk : 0));
++                fenceOk = fenceMiss = fenceUs = 0;
++            }
++            dumpScanoutFrame(buffer);
 +            if (ok && importBuffer(buffer, &fb)) {
 +                ok = drmModePageFlip(backend.lock()->drmFd.get(), crtc, fb, DRM_MODE_PAGE_FLIP_EVENT, this) == 0;
 +                if (ok) {
 +                    flipPending = true;
-+                    b->log(AQ_LOG_DEBUG, std::format("commit: PAGE_FLIP submitted fb={}", fb));
++                    b->log(AQ_LOG_TRACE, std::format("commit: PAGE_FLIP submitted fb={}", fb));
 +                } else
 +                    b->log(AQ_LOG_ERROR, std::format("android: PAGE_FLIP failed: {}", strerror(errno)));
 +            } else
@@ -1237,11 +1264,11 @@ index 0000000..65042ff
 +            frameScheduled = false;
 +            lastFrame      = std::chrono::steady_clock::now();
 +            if (auto b2 = backend.lock())
-+                b2->log(AQ_LOG_DEBUG, std::format("output {}: idle -> frame event", name));
++                b2->log(AQ_LOG_TRACE, std::format("output {}: idle -> frame event", name));
 +            events.frame.emit();
 +        });
 +    }
-+    b->log(AQ_LOG_DEBUG, std::format("output {}: scheduleFrame -> idle event ({})", name, why));
++    b->log(AQ_LOG_TRACE, std::format("output {}: scheduleFrame -> idle event ({})", name, why));
 +    b->backend->addIdleEvent(framecb);
 +}
 +
@@ -1251,12 +1278,12 @@ index 0000000..65042ff
 +        return;
 +    needsFrame = true;
 +    if (!enabledState || frameScheduled) {
-+        b->log(AQ_LOG_DEBUG, std::format("output {}: scheduleFrame(reason={}) -> skipped (enabled={} scheduled={})", name, (int)reason, enabledState, frameScheduled));
++        b->log(AQ_LOG_TRACE, std::format("output {}: scheduleFrame(reason={}) -> skipped (enabled={} scheduled={})", name, (int)reason, enabledState, frameScheduled));
 +        return;
 +    }
 +    // кадр ещё в полёте: events.present придёт с vsync, и onFlip перевыдаст frame event (needsFrame уже стоит)
 +    if (flipPending) {
-+        b->log(AQ_LOG_DEBUG, std::format("output {}: scheduleFrame(reason={}) -> deferred (flip in flight)", name, (int)reason));
++        b->log(AQ_LOG_TRACE, std::format("output {}: scheduleFrame(reason={}) -> deferred (flip in flight)", name, (int)reason));
 +        return;
 +    }
 +

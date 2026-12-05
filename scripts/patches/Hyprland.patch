@@ -254,30 +254,6 @@ index d967da7..fc2b234 100644
  #include "../helpers/signal/Signal.hpp"
  
  class CWLSurfaceResource;
-diff --git a/src/render/GLRenderer.cpp b/src/render/GLRenderer.cpp
-index 17d8c38..3da60d5 100644
---- a/src/render/GLRenderer.cpp
-+++ b/src/render/GLRenderer.cpp
-@@ -150,6 +150,19 @@ SRenderResult CHyprGLRenderer::endRender(const std::function<void()>& renderingD
-     if (mode == RENDER_MODE_FULL_FAKE)
-         return result;
- 
-+#if defined(__ANDROID__)
-+    // vs-drm drmModePageFlip has no IN_FENCE_FD and AHardwareBuffer PRIME fds
-+    // do not carry implicit GEM fences. glFlush + PAGE_FLIP races the GPU:
-+    // a moving diagonal becomes a stepped/ghost bar for every client (Qt, EGL, shm).
-+    if (mode == RENDER_MODE_NORMAL) {
-+        glFinish();
-+        completedBuffers.clear();
-+        if (renderingDoneCallback)
-+            renderingDoneCallback();
-+        return result;
-+    }
-+#endif
-+
-     if (!explicitSyncSupported()) {
-         LOG(Log::TRACE, "renderer: Explicit sync unsupported, falling back to implicit in endRender");
- 
 diff --git a/src/render/OpenGL.cpp b/src/render/OpenGL.cpp
 index cb2801c..60bad41 100644
 --- a/src/render/OpenGL.cpp
