@@ -3,14 +3,19 @@
     package="ru.slujak.hyprlauncher">
 
     <application
-        android:label="Hyprland"
+        android:label="@string/app_name"
+        android:description="@string/xposed_desc"
+        android:icon="@drawable/ic_hyprland"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:allowBackup="false">
-        <activity android:name=".MainActivity" android:exported="true">
+
+        <receiver
+            android:name=".StartReceiver"
+            android:exported="true"
+            android:directBootAware="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
+                <action android:name="ru.slujak.hyprlauncher.START"/>
             </intent-filter>
-        </activity>
+        </receiver>
     </application>
 </manifest>
