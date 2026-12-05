@@ -104,6 +104,15 @@
       Замена: простые числа под 420×935 (btnH 52, btnW 302, fontLbl 16, fontIcon 20, radius 13,
       spacing 17, border 1) — пропорции воспроизводят старый вид. Проверено записью панели:
       `logs/device/ws-probe/menu-abs-px.png` — текст влезает во все кнопки.
+- [x] **тач нативный (05.12, ночь): touch-as-pointer хак удалён.** aquamarine Android-бэкенд
+      эмулировал указатель первым пальцем (`AQUAMARINE_TOUCH_AS_POINTER=1` по умолчанию) —
+      с багом: на TOUCH_UP libinput не даёт координат, warp улетал в (0,0) перед отпусканием
+      → release вне кнопки → клик не завершался (подсветка без клика — тот самый симптом).
+      Хак удалён целиком (клиент — стоковый Qt, wl_touch обрабатывает сам): палец → libinput
+      → ITouch → Hyprland → wl_touch → Qt MouseArea. Проверено: `synaptics_tcm_touch touch=true`,
+      тап по «Отмена» — down+up, клик, Qt.quit(), меню закрылось чисто.
+      Наблюдение: digitizer даёт ghost-слот (slot0+slot1 на один тап) — пока не мешает.
+      «0 реакции» при пост-таповых тыках — это уже закрытое меню/пустой десктоп (обоев нет).
 - [x] **qtbase пересобран с vulkan ON — стаб удалён (05.12, ночь).** Gui экспортирует
       397 vulkan-символов (`QRhiVulkanInitParams::preferredInstanceExtensions` на месте),
       ABI совпал с пребилдом Quick — `libqt-vulkan-abi-stub.so` удалён из сборки, деплоя
