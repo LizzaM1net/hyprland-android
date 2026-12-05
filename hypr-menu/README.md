@@ -85,7 +85,13 @@ FreeType-шрифты из `QT_QPA_FONTDIR`, ввода нет).
 - [x] linux-dmabuf у композитора оживлён (патч `initDRMFormats`) — см. docs/NOTES.md
 - [x] hypr-menu GPU-путь работает на устройстве: буферы AB24/LINEAR принимает композитор, дамп кадра — полностью отрисованный UI (скрин `docs/img/menu-gpu-f22-flip.png`); рендер VFR
 - [x] e2e-прогон: `sh scripts/menu-test.sh` (деплой композитора+меню, перезапуск, запуск, разбор логов)
+- [x] **hypr-menu-egl: стоковый wayland-egl QPA на устройстве (05.12, ночь)** — Quick рендерит через
+      qt-plugin-wayland-egl, слинкованный с ws-egl обёрткой (`libEGLws.so`, см. `ws-egl/`).
+      Полноценное меню (4 кнопки, кириллица, скрим) на панели — `logs/device/ws-probe/menu-egl-settled.png`.
+      Запуск: `HYPR_MENU_EGL=1 sh $R/menu/menu.sh`. RenderControl/waylandwm/hyprheadless для этого
+      пути больше не нужны (оставлены как резервный `hypr-menu`).
 - [ ] тап-проверка кнопок на устройстве (ввод: wl_seat → QMouseEvent)
+- [ ] QML под DPR (стоковый QPA даёт логические пиксели, QML писан под физические — текст шире кнопок)
 - [ ] скрин через `AQUAMARINE_FRAME_DUMP`
 - [ ] qtbase-android-wayland пересобрать с `-DFEATURE_vulkan=ON` (NDK headers/libvulkan есть) и убрать `libqt-vulkan-abi-stub.so`
 

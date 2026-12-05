@@ -28,6 +28,13 @@ if [ "${HYPR_MENU_SOFTWARE:-0}" = "1" ]; then
   export QT_QPA_PLATFORM=wayland
   export QT_QUICK_BACKEND=software
   BIN="${HYPR_MENU_BIN:-$R/menu/hypr-menu-sw}"
+elif [ "${HYPR_MENU_EGL:-0}" = "1" ]; then
+  # стоковый wayland-egl QPA: EGL-вызовы qt-plugin-wayland-egl идут через ws-egl шим
+  # (libEGLws.so — прямая зависимость плагина); модуль ws — из HYBRIS_EGLPLATFORM_DIR
+  export LD_LIBRARY_PATH="$R/lib/wsegl:$R/qt/lib:$Q/lib:$R/lib"
+  export HYBRIS_EGLPLATFORM_DIR="$R/lib/wsegl"
+  export HYPR_WS_LOG="${HYPR_WS_LOG:-0}"
+  BIN="${HYPR_MENU_BIN:-$R/menu/hypr-menu-egl}"
 else
   # GPU-путь: наш headless QPA (EGL поверх EGL_DEFAULT_DISPLAY) + собственный wayland-клиент
   export QT_QPA_PLATFORM=hyprheadless
@@ -37,5 +44,6 @@ fi
 # один экземпляр: pgrep -f совпадает с самим pgrep (cmdline содержит путь)
 pgrep -x hypr-menu >/dev/null 2>&1 && exit 0
 pgrep -x hypr-menu-sw >/dev/null 2>&1 && exit 0
+pgrep -x hypr-menu-egl >/dev/null 2>&1 && exit 0
 
 setsid "$BIN" "$R/menu/main.qml" </dev/null >>"$R/menu/hypr-menu.log" 2>&1 &

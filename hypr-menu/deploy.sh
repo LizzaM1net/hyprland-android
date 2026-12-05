@@ -33,7 +33,11 @@ adb push "$STUB" "$R/qt/lib/libqt-vulkan-abi-stub.so" >/dev/null
 # приложение + QML + обёртка + шрифты (Roboto для кириллицы + NotoColorEmoji для иконок)
 adb push "$HERE/build/hypr-menu" "$R/menu/hypr-menu" >/dev/null
 adb push "$HERE/build/hypr-menu-sw" "$R/menu/hypr-menu-sw" >/dev/null
+adb push "$HERE/build/hypr-menu-egl" "$R/menu/hypr-menu-egl" >/dev/null
+# ws-egl шим (либEGLws + ws-модуль) — из build/ws-egl
+adb shell "su -c 'mkdir -p $R/lib/wsegl'"
+adb push "$(dirname "$HERE")/build/ws-egl/libEGLws.so" "$(dirname "$HERE")/build/ws-egl/eglplatform_wayland.so" "$R/lib/wsegl/" >/dev/null
 adb push "$HERE/main.qml" "$HERE/menu.sh" "$R/menu/" >/dev/null
 adb push "$QT_OFFICIAL/plugins/imageformats/." "$R/qt/plugins/imageformats/" >/dev/null 2>&1 || true
-adb shell "su -c 'cp /system/fonts/Roboto-Regular.ttf $R/menu/fonts/ 2>/dev/null; cp /system/fonts/NotoColorEmoji.ttf $R/menu/fonts/ 2>/dev/null; chmod -R a+rX $R/qt $R/menu; chmod 755 $R/menu/hypr-menu $R/menu/hypr-menu-sw $R/menu/menu.sh'"
+adb shell "su -c 'cp /system/fonts/Roboto-Regular.ttf $R/menu/fonts/ 2>/dev/null; cp /system/fonts/NotoColorEmoji.ttf $R/menu/fonts/ 2>/dev/null; chmod -R a+rX $R/qt $R/menu $R/lib/wsegl; chmod 755 $R/menu/hypr-menu $R/menu/hypr-menu-sw $R/menu/hypr-menu-egl $R/menu/menu.sh'"
 echo "deployed to $R/menu (+ qt libs to $R/qt)"

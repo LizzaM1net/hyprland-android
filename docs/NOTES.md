@@ -82,6 +82,19 @@
       Грабли: soname обёртки ≠ libEGL.so (DT_NEEDED системного libGLESv3); sync_wait через poll,
       не через dlsym(RTLD_DEFAULT) — рекурсия; eglCreateWindowSurface ждёт wl_egl_window*, не wl_surface.
       Детали — `ws-egl/{README,PROVENANCE}.md`. Следующий шаг: hypr-menu на стоковый wayland-egl QPA.
+- [x] **hypr-menu-egl (05.12, ночь): стоковый wayland-egl QPA работает.** qt-plugin-wayland-egl
+      (из нашего qtbase-build, 6.10 client-egl живёт в qtbase) перелинкован с libEGLws.so
+      (импортированный таргет вместо EGL::EGL — патч-справка scripts/patches/qtbase-wayland-egl-eglws.patch).
+      Новый бинарь `hypr-menu-egl` (main_qpa.cpp: QGuiApplication + QQuickView, FullScreen,
+      jnishim; QT_QPA_PLATFORM=wayland) — RenderControl/waylandwm/qpa-headless не участвуют.
+      На устройстве: QSGRenderThread крутит кадры, композитор принимает fullscreen dmabuf
+      1344×2992 AB24/LINEAR, панель показывает полное меню с кириллицей —
+      `logs/device/ws-probe/menu-egl-settled.png`. Запуск: `HYPR_MENU_EGL=1 sh $R/menu/menu.sh`.
+      Грабли: системный libGLESv3 DT_NEEDED libEGL.so — обёртка обязана называться не libEGL.so;
+      вендор декирует все 3 буфера и ре-аллоцирует при смене формата (dequeue-путь hybris);
+      eglCreateWindowSurface ждёт wl_egl_window*; без HYBRIS_EGLPLATFORM_DIR модуль ищется по
+      PKGLIBDIR; stale-клиент переживает рестарт композитора (idle → dispatch не вызывается) —
+      перед стартом меню pkill. Косметика: QML под логические пиксели (DPR=3.2), не физические.
 - [~] **hypr-menu GPU-рендер (05.12, вечер): работает по записи панели; глазами на экране и тапами НЕ проверено.**
       Клиентская стена — сам драйвер: единственный железный путь Qt 6.10 — `wayland-egl`, требует EGL-платформу
       Wayland, которой у PowerVR Android EGL нет (только `EGL_KHR_platform_android`). Решение (архитектуру не менял):

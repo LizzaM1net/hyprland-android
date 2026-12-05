@@ -111,6 +111,17 @@ target_link_libraries(hypr-menu PRIVATE
     EGL
     GLESv3)
 
+# --- hypr-menu-egl: стоковый wayland-egl QPA (qt-plugin-wayland-egl + ws-egl) --
+# Qt сам создаёт окно/контекст; EGL-вызовы плагина идут через libEGLws.so.
+add_executable(hypr-menu-egl
+    main_qpa.cpp
+    session.cpp
+    jnishim.cpp)
+set_target_properties(hypr-menu-egl PROPERTIES CXX_STANDARD 17)
+target_link_libraries(hypr-menu-egl PRIVATE
+    qt-vulkan-abi-stub
+    Qt6::Quick Qt6::Qml)
+
 # --- hypr-menu-sw: software-путь (wl_shm, как раньше) ---------------------------
 add_executable(hypr-menu-sw main_legacy.cpp session.cpp jnishim.cpp)
 set_target_properties(hypr-menu-sw PROPERTIES CXX_STANDARD 17)

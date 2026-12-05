@@ -121,7 +121,7 @@ set_target_properties(EGLws PROPERTIES
 target_include_directories(EGLws PRIVATE ${INC_DIRS})
 target_compile_definitions(EGLws PRIVATE
     ${COMPILE_DEFS} WANT_WAYLAND
-    PKGLIBDIR="${HYPR_PREFIX}/lib")   # ws.c: где искать eglplatform_wayland.so
+    PKGLIBDIR="/data/local/tmp/hypr/lib")  # ws.c: дефолт-путь модуля НА УСТРОЙСТВЕ (env HYBRIS_EGLPLATFORM_DIR перекрывает)
 target_link_options(EGLws PRIVATE "-Wl,--no-as-needed")
 # Вендорский EGL НЕ линкуем — android_dlopen("libEGL.so") внутри шима
 # находит системный (фреймворк-лоадер → /vendor egl) сам.

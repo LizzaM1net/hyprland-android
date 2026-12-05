@@ -1,0 +1,41 @@
+# qtbase (6.10.3): qt-plugin-wayland-egl линкуется с ws-egl обёрткой
+#
+# Применять вручную к src/qtbase/src/plugins/platforms/wayland/plugins/
+# hardwareintegration/wayland-egl/CMakeLists.txt (qtbase из тарбола — не git,
+# scripts/apply-patches.sh на него не действует; правка в дереве уже есть).
+#
+# Смысл: EGL-вызовы клиентской wayland-egl интеграции должны идти через
+# libEGLws.so (ws-egl шим — единственная реализация EGL_PLATFORM_WAYLAND на
+# стоковом Android). Прямой DT_NEEDED libEGLws.so выигрывает у системного
+# libEGL.so (bionic: локальный скоуп раньше транзитивного через Qt::Gui).
+# Дефолтный путь к собранной обёртке — <repo>/build/ws-egl/libEGLws.so
+# (sh ws-egl/build.sh).
+--- a/src/plugins/platforms/wayland/plugins/hardwareintegration/wayland-egl/CMakeLists.txt
++++ b/src/plugins/platforms/wayland/plugins/hardwareintegration/wayland-egl/CMakeLists.txt
+@@ -9,12 +9,19 @@
+ #####################################################################
+ ## QWaylandEglClientBufferPlugin Plugin:
+ #####################################################################
+ qt_find_package(EGL MODULE)
+ 
++# [hypr-android] EGL calls of this plugin must go through the ws-egl wrapper:
++# libEGLws.so implements EGL_PLATFORM_WAYLAND (fake ANativeWindow over wl_surface,
++# AHardwareBuffer -> zwp_linux_dmabuf_v1) — the vendor EGL only knows
++# EGL_KHR_platform_android. Direct DT_NEEDED wins over the system libEGL.so
++# that arrives transitively via Qt::Gui (bionic resolves caller-scope first).
++add_library(EGLws UNKNOWN IMPORTED)
++set_target_properties(EGLws PROPERTIES
++    IMPORTED_LOCATION "${CMAKE_SOURCE_DIR}/../../build/ws-egl/libEGLws.so")
++
+ qt_internal_add_plugin(QWaylandEglClientBufferPlugin
+     OUTPUT_NAME qt-plugin-wayland-egl
+     PLUGIN_TYPE wayland-graphics-integration-client
+@@ -21,7 +28,7 @@ qt_internal_add_plugin(QWaylandEglClientBufferPlugin
+         qwaylandglcontext.cpp qwaylandglcontext_p.h
+     LIBRARIES
+         ${CMAKE_DL_LIBS}
+-        EGL::EGL
++        EGLws
+         Qt::Core
+         Qt::Gui
+         Qt::OpenGLPrivate
