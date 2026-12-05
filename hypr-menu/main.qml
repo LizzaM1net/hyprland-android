@@ -1,18 +1,17 @@
 // hypr-menu — меню сессии в стиле long-press power menu Android (Pixel):
 // тёмный скрим на весь экран, вертикальный стек крупных скруглённых кнопок с иконками.
-// Root — Item; размеры пропорциональны высоте окна (сейчас окно = логические
-// пиксели при дробном масштабе от композитора).
+// Root — Item; размеры в АБСОЛЮТНЫХ логических пикселях (fullscreen 420×935 при
+// scale 3.2 композитора; Qt сам умножает на DPR при создании буфера).
 import QtQuick
 
 Item {
     id: root
 
-    readonly property int h: height
-    readonly property int btnH: Math.max(150, h / 18)
-    readonly property int btnW: Math.min(width * 0.72, 1000)
-    readonly property int fontLbl: Math.max(40, h / 58)
-    readonly property int fontIcon: Math.max(46, h / 48)
-    readonly property int radius: Math.max(28, h / 70)
+    readonly property int btnH: 52
+    readonly property int btnW: 302
+    readonly property int fontLbl: 16
+    readonly property int fontIcon: 20
+    readonly property int radius: 13
 
     // тёмный скрим (непрозрачный: wayland-клиент без альфы надёжнее)
     Rectangle {
@@ -45,7 +44,7 @@ Item {
 
     Column {
         anchors.centerIn: parent
-        spacing: root.h / 55
+        spacing: 17
         width: root.btnW
 
         MenuButton {
@@ -88,7 +87,7 @@ Item {
 
         color: ma.pressed ? Qt.lighter("#1E1E2E", 1.6) : "#1E1E2E"
         border.color: ma.pressed ? "#5C6BC0" : "#3A3A54"
-        border.width: Math.max(2, root.h / 800)
+        border.width: 1
 
         Row {
             anchors.verticalCenter: parent.verticalCenter

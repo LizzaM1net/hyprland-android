@@ -83,8 +83,12 @@ ws-egl шим (собранный из libhybris, `../ws-egl/`) закрыл д�
       Полноценное меню (4 кнопки, кириллица, скрим) на панели — `logs/device/ws-probe/menu-egl-settled.png`.
       Запуск: `sh $R/menu/menu.sh`. Старые пути (RenderControl/waylandwm/hyprheadless,
       software-резерв) удалены — вся история в git.
+- [x] **QML переведён на абсолютные логические пиксели (05.12, ночь)** — стоковый QPA отдаёт логические
+      координаты (DPR=3.2 от fractional-scale), старые `max/min`-формулы с физическими константами
+      давали текст ×2.5 крупнее макета («Перезагрузка» не влезала в кнопку). Теперь простые числа
+      под fullscreen 420×935 (btnH 52, btnW 302, fontLbl 16, fontIcon 20, radius 13) — проверено
+      на панели (`logs/device/ws-probe/menu-abs-px.png`), пропорции совпадают со старым дизайном.
 - [ ] тап-проверка кнопок на устройстве (ввод: wl_seat → QMouseEvent)
-- [ ] QML под DPR (стоковый QPA даёт логические пиксели, QML писан под физические — текст шире кнопок)
 - [ ] скрин через `AQUAMARINE_FRAME_DUMP`
 - [x] **qtbase пересобран с `-DFEATURE_vulkan=ON` (05.12, ночь) — `libqt-vulkan-abi-stub.so` удалён.**
       ABI Gui теперь совпадает с пребилдом Quick (397 vulkan-символов, включая
