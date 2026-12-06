@@ -256,7 +256,7 @@ index d967da7..fc2b234 100644
  
  class CWLSurfaceResource;
 diff --git a/src/render/OpenGL.cpp b/src/render/OpenGL.cpp
-index cb2801c..60bad41 100644
+index cb2801c..771bfe5 100644
 --- a/src/render/OpenGL.cpp
 +++ b/src/render/OpenGL.cpp
 @@ -1,5 +1,9 @@
@@ -429,17 +429,19 @@ index cb2801c..60bad41 100644
      if (!m_exts.EXT_image_dma_buf_import) {
          LOG(Log::ERR, "EGL: No dmabuf import, DMABufs will not work.");
          return;
-@@ -534,9 +637,18 @@ void CHyprOpenGLImpl::initDRMFormats() {
+@@ -534,9 +637,20 @@ void CHyprOpenGLImpl::initDRMFormats() {
      std::vector<EGLint> formats;
  
      if (!m_exts.EXT_image_dma_buf_import_modifiers || !m_proc.eglQueryDmaBufFormatsEXT) {
 +#if defined(__ANDROID__)
-+        // Таблица из того, что реально умеет наш аллокатор (AHardwareBuffer: RGBA8888/RGBX8888/RGB565, LINEAR),
-+        // и что подтверждено тестовым импортом. BGRA-варианты (ARGB/XRGB) из NDK выделить нельзя — не рекламируем.
++        // Сканаут/клиенты: AHardwareBuffer 8888/565 (подтверждено импортом). BGRA/XRGB из NDK нет.
++        // AB4H: GLES FBO RGBA16F работает; linux-dmabuf импорт AB4H на PowerVR падает. В списке только
++        // чтобы fp16Supported() был true (внутренний glTexImage2D workbuffer). Сканаут остаётся 8888.
 +        formats.push_back(DRM_FORMAT_ABGR8888);
 +        formats.push_back(DRM_FORMAT_XBGR8888);
 +        formats.push_back(DRM_FORMAT_RGB565);
-+        LOG(Log::WARN, "EGL: No mod support, using hardcoded Android format table (AHardwareBuffer)");
++        formats.push_back(DRM_FORMAT_ABGR16161616F);
++        LOG(Log::WARN, "EGL: No mod support, using hardcoded Android format table (AHardwareBuffer + AB4H for FP16 workbuffers)");
 +#else
          formats.push_back(DRM_FORMAT_ARGB8888);
          formats.push_back(DRM_FORMAT_XRGB8888);

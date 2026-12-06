@@ -41,6 +41,12 @@ adb push build/ws-egl/libEGL.so            /data/local/tmp/hypr/lib/
 adb push build/ws-egl/eglplatform_wayland.so /data/local/tmp/hypr/lib/
 ```
 
+Format probe (vendor EGL + AHardwareBuffer + optional vs-drm, no Hyprland):
+
+```sh
+sh ws-egl/run-formats.sh    # → logs/device/ahb-formats.log
+```
+
 Env для клиентов (launcher/hyprland.sh уже задаёт LD_LIBRARY_PATH на префикс):
 
 ```sh

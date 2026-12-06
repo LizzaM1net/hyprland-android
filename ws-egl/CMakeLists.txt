@@ -135,6 +135,22 @@ target_link_libraries(tear-shm PRIVATE
     "${HYPR_PREFIX}/lib/libwayland-client.so"
     m)
 
+# --- ahb-formats: probe AHardwareBuffer + EGL import + GLES FBO + KMS AddFB2
+# Vendor EGL (system libEGL), not the ws-egl wrapper. Does not need Hyprland.
+add_executable(ahb-formats test/ahb-formats.cpp)
+set_target_properties(ahb-formats PROPERTIES CXX_STANDARD 17)
+target_include_directories(ahb-formats PRIVATE
+    "${HYPR_PREFIX}/include"
+    "${HYPR_PREFIX}/include/libdrm")
+target_link_options(ahb-formats PRIVATE "-Wl,--no-as-needed")
+target_link_libraries(ahb-formats PRIVATE
+    EGL
+    GLESv3
+    nativewindow
+    android
+    "${HYPR_PREFIX}/lib/libdrm.so"
+    dl)
+
 # --- libEGLws.so (EGL-обёртка) -------------------------------------------------
 # Имя НЕ libEGL.so: системный libGLESv3.so имеет DT_NEEDED libEGL.so (фреймворк),
 # и при LD_LIBRARY_PATH-тени обёртка перехватила бы его разрешение — CANNOT LINK.

@@ -52,7 +52,15 @@ adb shell "su -c 'rm -rf $R.new $R.old'" >/dev/null
 adb push "$STAGE" "$R.new" >/dev/null || { err "adb push не удался"; exit 1; }
 # adb push каталога: содержимое могло попасть в $R.new/stage — исправляем
 adb shell "su -c '[ -d $R.new/stage ] && mv $R.new/stage/* $R.new/ && rmdir $R.new/stage; chmod -R a+rX $R.new; chmod 755 $R.new/bin/* $R.new/*.sh'"
-adb shell "su -c 'if [ -d $R ]; then [ -d $R/home ] && mv $R/home $R.new/home; [ -f $R/hyprland.log ] && mv $R/hyprland.log $R.new/hyprland.log; mv $R $R.old; fi; mv $R.new $R; rm -rf $R.old; ls $R'"
+# home/лог + клиенты, которые кладёт hypr-menu/deploy.sh (сам compositor stage их не содержит)
+adb shell "su -c 'if [ -d $R ]; then
+  [ -d $R/home ] && mv $R/home $R.new/home
+  [ -f $R/hyprland.log ] && mv $R/hyprland.log $R.new/hyprland.log
+  [ -d $R/menu ] && mv $R/menu $R.new/menu
+  [ -d $R/qt ] && mv $R/qt $R.new/qt
+  if [ -d $R/lib/wsegl ]; then mkdir -p $R.new/lib; mv $R/lib/wsegl $R.new/lib/wsegl; fi
+  mv $R $R.old
+fi; mv $R.new $R; rm -rf $R.old; ls $R'"
 say "deploy: готово. Запуск:"
 echo "  adb shell \"su -c 'setsid sh $R/hyprland.sh </dev/null >/dev/null 2>&1 &'\""
 echo "  adb shell \"su -c 'env HYPR_TIMEOUT=45 setsid sh $R/hyprland.sh </dev/null >/dev/null 2>&1 &'\"   # аварийный выход через 45 с"
