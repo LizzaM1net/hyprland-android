@@ -12,7 +12,7 @@ Power menu for Hyprland-on-Android: dark scrim, four buttons (exit to Android / 
 | `hypr-menu` | GPU | Qt Quick via RHI/OpenGL (QQuickRenderControl) → FBO on EGLImage of an AHardwareBuffer | own Wayland client, `zwp_linux_dmabuf_v1` (wl_buffer = dmabuf) |
 | `hypr-menu-sw` | CPU | `QT_QUICK_BACKEND=software` | qwayland QPA, `wl_shm` |
 
-Opened by a long press on power (`launcher/powerwatch.c`) or:
+Opened by a long press on power (`hl.bind("XF86PowerOff", …, { long_press = true })` in `conf/hyprland-phone.lua`) or:
 
 ```sh
 adb shell "su -c 'sh /data/local/tmp/hypr/menu/menu.sh'"          # GPU path
@@ -228,7 +228,7 @@ Compositor env: `XDG_RUNTIME_DIR=$R/run`, `WAYLAND_DISPLAY=wayland-1`.
 | Выключение | `setprop sys.powerctl shutdown` |
 | Отмена / tap scrim | `Qt.quit()` |
 
-Power long-press: `powerwatch /dev/input/event0 700` → `menu.sh`. Volume-down hold remains `keywatch` (emergency compositor kill).
+Power long-press: Hyprland bind `XF86PowerOff` `{ long_press = true }` (threshold `input.repeat_delay`, 700 ms) → `menu.sh`. Volume-down hold remains `keywatch` (emergency compositor kill).
 
 ## Verification (2026-12-05, software era)
 
@@ -267,4 +267,4 @@ sh hypr-menu/deploy.sh
 | `hypr-menu/build.sh` / `CMakeLists.txt` | cross-build vs official Qt + our prefix; wayland-scanner protocol codegen |
 | `hypr-menu/deploy.sh` | push binaries, QML, stub, QPA plugin, wayland plugins |
 | `hypr-menu/build-qtbase.sh` | our qtbase with wayland QPA |
-| `launcher/powerwatch.c` | long-press power → `menu.sh` |
+| `conf/hyprland-phone.lua` | `hl.bind("XF86PowerOff", …, { long_press = true })` → `menu.sh` |

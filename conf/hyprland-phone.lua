@@ -18,6 +18,9 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("hyprpaper")
 end)
 
+-- Удержание питания → меню сессии (hypr-menu). Короткое нажатие пока ничего не делает.
+hl.bind("XF86PowerOff", hl.dsp.exec_cmd("/data/local/tmp/hypr/menu/menu.sh"), { long_press = true, locked = true })
+
 hl.config({
     debug = {
         enable_stdout_logs = true, -- весь лог — в hyprland.log лаунчера
@@ -47,6 +50,9 @@ hl.config({
     },
     cursor = {
         hide_on_touch = true,
+    },
+    input = {
+        repeat_delay = 700, -- порог long_press для кнопки питания (как у Android)
     },
 })
 

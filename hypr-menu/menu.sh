@@ -1,6 +1,6 @@
 #!/system/bin/sh
-# Запуск hypr-menu (меню сессии) под живым Hyprland'ом. Вызывается powerwatch'ем при долгом
-# удержании кнопки питания или вручную: adb shell "su -c 'sh /data/local/tmp/hypr/menu/menu.sh'"
+# Запуск hypr-menu (меню сессии) под живым Hyprland'ом. Вызывается шоткатом XF86PowerOff
+# (long_press) или вручную: adb shell "su -c 'sh /data/local/tmp/hypr/menu/menu.sh'"
 # GPU-путь: стоковый wayland-egl QPA → ws-egl шим (libEGLws.so, см. ../ws-egl/README.md)
 # → вендор EGL → dmabuf → композитор.
 R=/data/local/tmp/hypr

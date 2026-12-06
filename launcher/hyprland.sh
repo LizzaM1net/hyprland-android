@@ -26,7 +26,7 @@ export XDG_RUNTIME_DIR="$R/run"
 export XKB_CONFIG_ROOT="${XKB_CONFIG_ROOT:-$R/share/xkeyboard-config-2}"
 mkdir -p "$XDG_CONFIG_HOME/hypr" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" 2>/dev/null
 chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null
-# конфиг по умолчанию — телефонный
+# конфиг по умолчанию — телефонный (уже лежащий home lua не трогаем)
 [ -f "$XDG_CONFIG_HOME/hypr/hyprland.lua" ] || [ -f "$XDG_CONFIG_HOME/hypr/hyprland.conf" ] || cp "$R/share/hypr/hyprland-phone.lua" "$XDG_CONFIG_HOME/hypr/hyprland.lua" 2>/dev/null
 # обои: hyprpaper.conf + картинка (сначала текущие обои Android, иначе комплектные)
 [ -f "$XDG_CONFIG_HOME/hypr/hyprpaper.conf" ] || cp "$R/share/hypr/hyprpaper.conf" "$XDG_CONFIG_HOME/hypr/hyprpaper.conf" 2>/dev/null
@@ -38,11 +38,6 @@ if [ ! -f "$XDG_CONFIG_HOME/hypr/wallpaper.jpg" ]; then
     elif [ -f "$R/share/hypr/wallpaper.jpg" ]; then
         cp "$R/share/hypr/wallpaper.jpg" "$XDG_CONFIG_HOME/hypr/wallpaper.jpg"
     fi
-fi
-# уже лежащий hyprland.lua с прошлого деплоя не содержит autostart — допишем один раз
-LUA="$XDG_CONFIG_HOME/hypr/hyprland.lua"
-if [ -f "$LUA" ] && ! grep -q hyprpaper "$LUA" 2>/dev/null; then
-    printf '\n-- wallpaper\nhl.on("hyprland.start", function()\n    hl.exec_cmd("hyprpaper")\nend)\n' >> "$LUA"
 fi
 
 svc_state() { getprop "init.svc.$1"; }
@@ -99,8 +94,6 @@ stop_stack
 cd "$R" || exit 1
 echo "=== $(date) starting Hyprland ===" >> "$LOG"
 [ -x "$R/bin/keywatch" ] && "$R/bin/keywatch" /dev/input/event0 Hyprland "${HYPR_EXIT_HOLD_MS:-5000}" >> "$LOG" 2>&1 &
-# долгое удержание кнопки питания → меню сессии (hypr-menu)
-[ -x "$R/bin/powerwatch" ] && "$R/bin/powerwatch" /dev/input/event0 "${POWER_MENU_HOLD_MS:-700}" &
 [ -n "$HYPR_TIMEOUT" ] && ( sleep "$HYPR_TIMEOUT"; echo "=== $(date) HYPR_TIMEOUT=$HYPR_TIMEOUT: terminating ===" >> "$LOG"; pkill -TERM -x Hyprland ) &
 # имя процесса для pkill watchdog-а — sleep; пометим, чтобы cleanup мог его убить
 ./bin/Hyprland $HYPRLAND_ARGS >> "$LOG" 2>&1

@@ -12,4 +12,4 @@ Notes from bringing Hyprland and its session menu up on stock Android (bionic, P
 Related trees:
 
 - `hypr-menu/README.md` — qtbase-wayland build gotchas
-- `launcher/` — `hyprland.sh`, `powerwatch`, `keywatch`, `restore.sh`
+- `launcher/` — `hyprland.sh`, `keywatch`, `restore.sh`

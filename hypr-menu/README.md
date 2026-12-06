@@ -11,7 +11,7 @@ Qt Quick → RHI/OpenGL → qt-plugin-wayland-egl → ws-egl шим (libEGLws.so
 ```
 
 Один бинарь `hypr-menu` (`main.cpp`: QGuiApplication + QQuickView, QML — `main.qml`).
-Открывается удержанием кнопки питания (powerwatch) или с adb:
+Открывается удержанием кнопки питания (шоткат Hyprland `XF86PowerOff` / `long_press`) или с adb:
 
 ```sh
 adb shell "su -c 'sh /data/local/tmp/hypr/menu/menu.sh'"
@@ -69,7 +69,7 @@ ws-egl шим (собранный из libhybris, `../ws-egl/`) закрыл д�
 | `menu.sh` | env для запуска под Hyprland + выбор бинаря |
 | `build.sh` | cmake против пребилда Qt + наш префикс; wayland-scanner кодоген протоколов |
 | `deploy.sh` | push на устройство: `$R/menu/` + qt-библиотеки и плагины в `$R/qt/` |
-| `../launcher/powerwatch.c` | удержание кнопки питания ≥700 мс → `menu.sh` |
+| `../conf/hyprland-phone.lua` | `hl.bind("XF86PowerOff", …, { long_press = true })` → `menu.sh` |
 
 ## Статус
 
