@@ -52,6 +52,14 @@ target_compile_options(udev PRIVATE -Wall -Wextra -Wno-unused-parameter)
 install(TARGETS udev LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES libudev/libudev.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
+# --- librt / libpthread: в bionic символы в libc, а meson/cmake всё равно пишут -lrt/-lpthread.
+#     Статические архивы, чтобы линкер резолвил имя; deploy.sh снимает *.a, на устройство не едут.
+add_library(rt_stub STATIC posix_libc_stub.c)
+add_library(pthread_stub STATIC posix_libc_stub.c)
+set_target_properties(rt_stub PROPERTIES OUTPUT_NAME rt)
+set_target_properties(pthread_stub PROPERTIES OUTPUT_NAME pthread)
+install(TARGETS rt_stub pthread_stub ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+
 # --- gbm: реального GBM для PowerVR на стоковом Android нет. Заголовок с форматами и пустая библиотека;
 #     буферы выделяет наш аллокатор в aquamarine.
 add_library(gbm SHARED gbm/gbm_stub.c)

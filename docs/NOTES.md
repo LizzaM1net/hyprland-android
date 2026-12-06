@@ -33,7 +33,9 @@
   **pkgconf добавляет sysroot-префикс ко всем переменным-путям** (`--variable=pkgdatadir` даёт путь на Mac — это нужно
   CMake-проектам), поэтому путь к хостовому `wayland-scanner` в `.pc` записан без каталога (ищется в PATH).
 - Зависимости Hyprland 0.57.2, отсечённые по решению от 03.12: строим честно GLib/pango/cairo/…; патчами убираем
-  `librsvg`, `libmagic`, `gbm`, udev (libinput, aquamarine); заглушки вместо `libcanberra`, `libei/libeis`, `libXcursor`, `libuuid`.
+  `librsvg`, `libmagic`; заглушки вместо `libcanberra`, `libei/libeis`, `libXcursor`, `libuuid`, `gbm`, `libudev`,
+  плюс пустые `librt.a`/`libpthread.a` (bionic держит эти символы в libc). `seatd`/libseat в ORDER нет:
+  Android-бэкенд aquamarine их не линкует.
 
 ## Грабли (уже наступили)
 

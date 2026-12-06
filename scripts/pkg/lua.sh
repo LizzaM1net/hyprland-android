@@ -1,5 +1,5 @@
 # lua — Lua 5.5 (конфиг Hyprland, плагины). Makefile не годится для кросс-сборки: собираем вручную
-# liblua.so.5.5 (+ интерпретатор lua из onelua.c). Патч: LUA_ROOT = префикс на устройстве.
+# liblua.so.5.5 (+ интерпретатор lua из onelua.c). LUA_ROOT не трогаем: конфиг грузится по абсолютному пути.
 build_lua() {
   local B="$BUILD/lua" R="$ROOT$PREFIX" f
   rm -rf "$B"; mkdir -p "$B" "$R/lib/pkgconfig" "$R/include" "$R/bin"; : > "$LOGS/lua.log"

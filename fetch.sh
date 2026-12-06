@@ -27,6 +27,7 @@ gl xkeyboard-config xkeyboard-config/xkeyboard-config xkeyboard-config-2.49
 gl libdrm          mesa/libdrm                libdrm-2.4.131
 gl libinput        libinput/libinput          1.32.0
 gl libevdev        libevdev/libevdev          libevdev-1.14.0
+# seatd не в ORDER (aquamarine Android без libseat); клон только если собираете вручную.
 gh seatd           sr.ht? 2>/dev/null || true
 [ -d seatd ] || git clone -q --depth 1 --branch 0.9.3 "https://git.sr.ht/~kennylevinsen/seatd" seatd
 gl libdisplay-info emersion/libdisplay-info  0.4.0

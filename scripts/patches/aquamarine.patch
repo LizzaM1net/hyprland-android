@@ -1,12 +1,51 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8558e2e..ebf93eb 100644
+index 8558e2e..c4051c2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -61,6 +61,12 @@ endif()
+@@ -22,21 +22,24 @@ find_package(PkgConfig REQUIRED)
+ find_package(OpenGL REQUIRED COMPONENTS "GLES3")
+ find_package(Threads REQUIRED)
+ find_package(hyprwayland-scanner 0.4.0 REQUIRED)
+-pkg_check_modules(
+-  deps
+-  REQUIRED
+-  IMPORTED_TARGET
+-  libseat>=0.8.0
+-  libinput>=1.26.0
+-  wayland-client
+-  wayland-protocols
+-  hyprutils>=0.8.0
+-  pixman-1
+-  libdrm
+-  gbm
+-  libudev
+-  libdisplay-info
+-  hwdata)
++
++option(AQUAMARINE_ANDROID "Android (bionic): KMS + libinput path backend + AHardwareBuffer allocator; no DRM/udev/libseat/GBM backends" OFF)
++
++set(AQ_PKG_DEPS
++    libinput>=1.26.0
++    wayland-client
++    wayland-protocols
++    hyprutils>=0.8.0
++    pixman-1
++    libdrm
++    libudev
++    libdisplay-info
++    hwdata)
++if(NOT AQUAMARINE_ANDROID)
++  list(PREPEND AQ_PKG_DEPS libseat>=0.8.0)
++  list(APPEND AQ_PKG_DEPS gbm)
++endif()
++pkg_check_modules(deps REQUIRED IMPORTED_TARGET ${AQ_PKG_DEPS})
+ 
+ configure_file(aquamarine.pc.in aquamarine.pc @ONLY)
+ 
+@@ -61,6 +64,11 @@ endif()
  file(GLOB_RECURSE SRCFILES CONFIGURE_DEPENDS "src/*.cpp" "include/*.hpp")
  file(GLOB_RECURSE PUBLIC_HEADERS CONFIGURE_DEPENDS "include/*.hpp")
  
-+option(AQUAMARINE_ANDROID "Android (bionic): KMS + libinput path backend + AHardwareBuffer allocator; no DRM/udev/libseat/GBM backends" OFF)
 +if(AQUAMARINE_ANDROID)
 +  list(FILTER SRCFILES EXCLUDE REGEX "src/backend/drm/|src/backend/Session\\.cpp|src/backend/Wayland\\.cpp|src/allocator/GBM\\.cpp|src/allocator/DRMDumb\\.cpp")
 +  add_compile_definitions(AQUAMARINE_ANDROID)
@@ -15,7 +54,7 @@ index 8558e2e..ebf93eb 100644
  add_library(aquamarine SHARED ${SRCFILES})
  if(deps_libinput_VERSION VERSION_GREATER_EQUAL "1.30")
    target_compile_definitions(aquamarine PRIVATE AQUAMARINE_HAS_LIBINPUT_PLUGINS)
-@@ -72,6 +78,9 @@ target_include_directories(
+@@ -72,6 +80,9 @@ target_include_directories(
  set_target_properties(aquamarine PROPERTIES VERSION ${AQUAMARINE_VERSION}
                                              SOVERSION 15)
  target_link_libraries(aquamarine OpenGL::EGL OpenGL::GLES3 PkgConfig::deps Threads::Threads)
@@ -25,7 +64,7 @@ index 8558e2e..ebf93eb 100644
  check_include_file("sys/timerfd.h" HAS_TIMERFD)
  pkg_check_modules(epoll IMPORTED_TARGET epoll-shim)
  if(NOT HAS_TIMERFD AND epoll_FOUND)
-@@ -131,6 +140,7 @@ endif()
+@@ -131,6 +142,7 @@ endif()
  configure_file(data/hwdata.hpp.in hwdata.hpp @ONLY)
  
  # tests
@@ -33,7 +72,7 @@ index 8558e2e..ebf93eb 100644
  add_custom_target(tests)
  
  add_executable(simpleWindow "tests/SimpleWindow.cpp")
-@@ -167,6 +177,8 @@ add_test(
+@@ -167,6 +179,8 @@ add_test(
    COMMAND commitThread "commitThread")
  add_dependencies(tests commitThread)
  

@@ -10,11 +10,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 
 # Порядок сборки «всего» (зависимости → Hyprland).
 ORDER="${ORDER:-expat pcre2 libffi wayland-host wayland wayland-protocols pixman
-        libdrm libevdev libinput seatd libdisplay-info libliftoff libxkbcommon xkeyboard-config
+        libdrm stubs libevdev libinput libdisplay-info libliftoff libxkbcommon xkeyboard-config
         glib freetype harfbuzz fontconfig fribidi cairo pango
         libpng libjpeg-turbo libwebp libzip lcms2
         hyprutils hyprlang hyprwayland-scanner hyprwire-scanner hyprland-protocols
-        glslang abseil re2 muparser lua stubs tomlplusplus glaze
+        glslang abseil re2 muparser lua tomlplusplus glaze
         hyprcursor hyprgraphics aquamarine Hyprland
         iniparser hyprtoolkit hyprland-guiutils hyprwire hyprpaper}"
 targets=("$@")

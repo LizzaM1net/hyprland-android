@@ -37,7 +37,9 @@ SCRIPTS="$HA/scripts"
 # Общие флаги. libc++ — общая (libc++_shared.so), как у Qt для Android.
 CFLAGS="-O2 -g -fno-omit-frame-pointer -Wno-unknown-warning-option -Wno-unused-command-line-argument"
 CXXFLAGS="$CFLAGS"
-LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,-rpath,$PREFIX/lib"
+LDFLAGS="-L$ROOT$PREFIX/lib -Wl,-z,max-page-size=16384 -Wl,-rpath,$PREFIX/lib"
+# meson cc.find_library() drops -L from c_link_args; clang still searches LIBRARY_PATH (librt.a / libpthread.a stubs).
+export LIBRARY_PATH="$ROOT$PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 
 # pkg-config (Homebrew pkgconf): для цели — только наш префикс (через sysroot), для хоста — out/host + brew.
 PKGCONF="$(command -v pkg-config)"
@@ -126,7 +128,7 @@ at_do() { # at_do <pkg>
 
 # --- нативные (хостовые) сборки: свои pkg-config и тулчейн macOS ---------------
 host_env() { # host_env <cmd...>: без целевых pkg-config переменных (в macOS env нет -u)
-  ( unset PKG_CONFIG_LIBDIR PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_PATH CMAKE_TOOLCHAIN_FILE
+  ( unset PKG_CONFIG_LIBDIR PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_PATH CMAKE_TOOLCHAIN_FILE LIBRARY_PATH
     export PKG_CONFIG="$BUILD/host-pkg-config"
     exec "$@" )
 }
