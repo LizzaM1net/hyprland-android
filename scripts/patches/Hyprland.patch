@@ -471,6 +471,22 @@ index a748a54..bb5712d 100644
  
      // TODO: this is getting called with extents being 0,0,0,0 should it be?
      // potentially can save on resources.
+diff --git a/src/state/MonitorState.cpp b/src/state/MonitorState.cpp
+index a556c63..7f68308 100644
+--- a/src/state/MonitorState.cpp
++++ b/src/state/MonitorState.cpp
+@@ -82,6 +82,11 @@ static void checkDefaultCursorWarp(PHLMONITOR monitor) {
+     if (firstLaunch) {
+         firstLaunch = false;
+         Pointer::pointerController()->warpTo(POS, true);
++        // Same path as a tap: hide_on_touch only flips on mouse.move (refocus).
++        // First-monitor warp is not a pointer, so without this the default
++        // left_ptr stays until the first touch. A real mouse later clears it.
++        if (g_pInputManager->m_pointers.empty())
++            g_pInputManager->m_lastInputTouch = true;
+         g_pInputManager->refocus();
+         return;
+     }
 diff --git a/src/xwayland/XWaylandNoop.cpp b/src/xwayland/XWaylandNoop.cpp
 new file mode 100644
 index 0000000..b4c532a
