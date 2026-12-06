@@ -1,9 +1,9 @@
 #!/system/bin/sh
 # Лаунчер Hyprland на Android: остановить графический стек Android (surfaceflinger/hwc3/zygote), запустить
-# Hyprland напрямую на дисплее (он берёт DRM master), при выходе вернуть Android без перезагрузки.
+# Hyprland через start-hyprland (watchdog) на дисплее (он берёт DRM master), при выходе вернуть Android.
 # Запуск откреплённо, чтобы обрыв adb-сессии не убил процесс:
 #   adb shell "su -c 'setsid sh /data/local/tmp/hypr/hyprland.sh </dev/null >/dev/null 2>&1 &'"
-# Выход:  pkill -TERM -x Hyprland; удержание «громкость-вниз» 5 с (keywatch, работает и при зависшем GPU);
+# Выход:  pkill -TERM -x start-hyprland (или Hyprland); удержание «громкость-вниз» 5 с (keywatch);
 #         HYPR_TIMEOUT=<сек> — аварийный выход по таймеру (для первых запусков).
 # Пока Hyprland работает, Android нет: без уведомлений, экран не гаснет.
 # Лог: /data/local/tmp/hypr/hyprland.log. Конфиг: /data/local/tmp/hypr/home/.config/hypr/hyprland.lua
@@ -65,10 +65,12 @@ start_stack() {
 }
 
 cleanup() {
-    # аварийный выход не должен оставить мёртвый процесс держащим дисплей
+    # сначала watchdog: иначе SIGKILL Hyprland без «end» заставит start-hyprland поднять его снова
+    pkill -TERM -x start-hyprland 2>/dev/null
     pkill -TERM -x Hyprland 2>/dev/null
     i=0
-    while pgrep -x Hyprland >/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i+1)); done
+    while { pgrep -x start-hyprland >/dev/null || pgrep -x Hyprland >/dev/null; } && [ $i -lt 30 ]; do sleep 0.1; i=$((i+1)); done
+    pkill -KILL -x start-hyprland 2>/dev/null
     pkill -KILL -x Hyprland 2>/dev/null
     pkill -x keywatch 2>/dev/null
     pkill -x powerwatch 2>/dev/null
@@ -93,11 +95,11 @@ input keyevent KEYCODE_WAKEUP
 stop_stack
 cd "$R" || exit 1
 echo "=== $(date) starting Hyprland ===" >> "$LOG"
-[ -x "$R/bin/keywatch" ] && "$R/bin/keywatch" /dev/input/event0 Hyprland "${HYPR_EXIT_HOLD_MS:-5000}" >> "$LOG" 2>&1 &
-[ -n "$HYPR_TIMEOUT" ] && ( sleep "$HYPR_TIMEOUT"; echo "=== $(date) HYPR_TIMEOUT=$HYPR_TIMEOUT: terminating ===" >> "$LOG"; pkill -TERM -x Hyprland ) &
-# имя процесса для pkill watchdog-а — sleep; пометим, чтобы cleanup мог его убить
-./bin/Hyprland $HYPRLAND_ARGS >> "$LOG" 2>&1
-echo "=== $(date) Hyprland exited rc=$? ===" >> "$LOG"
+[ -x "$R/bin/keywatch" ] && "$R/bin/keywatch" /dev/input/event0 start-hyprland "${HYPR_EXIT_HOLD_MS:-5000}" >> "$LOG" 2>&1 &
+[ -n "$HYPR_TIMEOUT" ] && ( sleep "$HYPR_TIMEOUT"; echo "=== $(date) HYPR_TIMEOUT=$HYPR_TIMEOUT: terminating ===" >> "$LOG"; pkill -TERM -x start-hyprland; pkill -TERM -x Hyprland ) &
+# watchdog: краш композитора → restart в safe mode; чистый SIGTERM → выход
+./bin/start-hyprland --no-nixgl --path ./bin/Hyprland -- $HYPRLAND_ARGS >> "$LOG" 2>&1
+echo "=== $(date) start-hyprland exited rc=$? ===" >> "$LOG"
 cleanup
 start_stack
 trap - EXIT

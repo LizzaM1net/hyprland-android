@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index ee86401..c16bc80 100644
+index ee86401..2cffa71 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -96,7 +96,10 @@ endif()
@@ -36,15 +36,16 @@ index ee86401..c16bc80 100644
  endif()
  
  pkg_check_modules(hyprland_protocols_dep REQUIRED hyprland-protocols>=0.8.0)
-@@ -617,8 +626,13 @@ protocolnew("${HYPRLAND_PROTOCOLS}/protocols" "hyprland-input-capture-v1"
+@@ -617,8 +626,14 @@ protocolnew("${HYPRLAND_PROTOCOLS}/protocols" "hyprland-input-capture-v1"
  protocolwayland()
  
  # tools
 -add_subdirectory(hyprctl)
 -add_subdirectory(start)
 +if(CMAKE_SYSTEM_NAME STREQUAL "Android")
-+  # TODO(Android): hyprctl требует hyprwire + readline; start — systemd/session-окружение
-+  message(STATUS "Android: skipping hyprctl and start")
++  # hyprctl тянет hyprwire + readline; start-hyprland (watchdog) нужен и на Android
++  message(STATUS "Android: skipping hyprctl")
++  add_subdirectory(start)
 +else()
 +  add_subdirectory(hyprctl)
 +  add_subdirectory(start)

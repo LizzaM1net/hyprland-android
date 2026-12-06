@@ -24,6 +24,17 @@ rm -f "$STAGE/lib/libinput.so" "$STAGE/lib/libjpeg.so" "$STAGE/lib/libpng.so"
 # нечувствительной к регистру ФС это один и тот же файл (симлинк затирает бинарь).
 rm -f "$STAGE/bin/Hyprland" "$STAGE/bin/hyprland" # висячий симлинок из install() затирает бинарь
 install -m 755 "$BUILD/Hyprland/Hyprland" "$STAGE/bin/Hyprland"
+# start-hyprland — отдельный cmake-таргет (подкаталог start/)
+if [ -x "$BUILD/Hyprland/start/start-hyprland" ]; then
+    install -m 755 "$BUILD/Hyprland/start/start-hyprland" "$STAGE/bin/start-hyprland"
+elif [ -x "$BUILD/Hyprland/start-hyprland" ]; then
+    install -m 755 "$BUILD/Hyprland/start-hyprland" "$STAGE/bin/start-hyprland"
+elif [ -x "$ROOT$PREFIX/bin/start-hyprland" ]; then
+    install -m 755 "$ROOT$PREFIX/bin/start-hyprland" "$STAGE/bin/start-hyprland"
+else
+    err "start-hyprland не собран"
+    exit 1
+fi
 rm -rf "$STAGE/include" "$STAGE/lib/cmake" "$STAGE/lib/pkgconfig" "$STAGE/share/pkgconfig" "$STAGE/share/man" \
        "$STAGE"/lib/*.a "$STAGE"/lib/*.la "$STAGE"/lib/*.dylib
 find "$STAGE" -type f \( -name "*.so" -o -name "*.so.*" -o -path "$STAGE/bin/*" \) ! -name "keywatch" -exec sh -c '"$1" --strip-unneeded "$2" 2>/dev/null || true' _ "$STRIP" {} \;

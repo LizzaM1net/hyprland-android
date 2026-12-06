@@ -6,6 +6,7 @@ Session::Session(QObject* parent) : QObject(parent) {
 }
 
 void Session::exitToAndroid() {
+    QProcess::startDetached("pkill", {"-TERM", "-x", "start-hyprland"});
     QProcess::startDetached("pkill", {"-TERM", "-x", "Hyprland"});
 }
 

@@ -223,7 +223,7 @@ Compositor env: `XDG_RUNTIME_DIR=$R/run`, `WAYLAND_DISPLAY=wayland-1`.
 
 | Button | Action |
 |---|---|
-| Выйти в Android | `pkill -TERM -x Hyprland` — `hyprland.sh` trap runs `restore.sh` / starts the Android graphics stack |
+| Выйти в Android | `pkill -TERM -x start-hyprland` (и Hyprland) — `hyprland.sh` trap restores the Android graphics stack |
 | Перезагрузка | `setprop sys.powerctl reboot` |
 | Выключение | `setprop sys.powerctl shutdown` |
 | Отмена / tap scrim | `Qt.quit()` |
