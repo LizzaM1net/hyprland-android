@@ -13,9 +13,10 @@ ORDER="${ORDER:-expat pcre2 libffi wayland-host wayland wayland-protocols pixman
         libdrm libevdev libinput seatd libdisplay-info libliftoff libxkbcommon xkeyboard-config
         glib freetype harfbuzz fontconfig fribidi cairo pango
         libpng libjpeg-turbo libwebp libzip lcms2
-        hyprutils hyprlang hyprwayland-scanner hyprland-protocols
+        hyprutils hyprlang hyprwayland-scanner hyprwire-scanner hyprland-protocols
         glslang abseil re2 muparser lua stubs tomlplusplus glaze
-        hyprcursor hyprgraphics aquamarine Hyprland}"
+        hyprcursor hyprgraphics aquamarine Hyprland
+        iniparser hyprtoolkit hyprland-guiutils hyprwire hyprpaper}"
 targets=("$@")
 [ ${#targets[@]} -eq 0 ] && targets=($ORDER)
 

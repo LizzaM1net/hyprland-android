@@ -33,5 +33,6 @@ get libcanberra https://gitlab.freedesktop.org/pulseaudio/libcanberra '^0\.[0-9]
 get libXcursor  https://gitlab.freedesktop.org/xorg/lib/libxcursor    '^libXcursor-1\.[0-9]+\.[0-9]+$'
 get util-linux  https://github.com/util-linux/util-linux              '^v2\.[0-9]+\.[0-9]+$'
 get abseil-cpp   https://github.com/abseil/abseil-cpp            '^20250814\.[0-9]+$'   # зависимость re2
+get iniparser    https://gitlab.com/iniparser/iniparser          '^v4\.[0-9]+\.[0-9]+$' # hyprtoolkit (иконки .theme)
 # сабмодули Hyprland (в shallow-клоне пустые): udis86 — disassembler для отладочных отчётов
 [ -d "$S/Hyprland/subprojects/udis86/.git" ] || git clone -q --depth 1 https://github.com/canihavesomecoffee/udis86 "$S/Hyprland/subprojects/udis86"

@@ -30,6 +30,33 @@ index da5b4e4..d2a8b1f 100644
  
      if (m_rollingEnabled)
          appendToRolling(logPrefix + logMsg);
+diff --git a/src/os/FileDescriptor.cpp b/src/os/FileDescriptor.cpp
+index f13a3ee..ba7c291 100644
+--- a/src/os/FileDescriptor.cpp
++++ b/src/os/FileDescriptor.cpp
+@@ -37,6 +37,22 @@ int CFileDescriptor::getFlags() const {
+ }
+ 
+ bool CFileDescriptor::setFlags(int flags) {
++    // Callers mix FD_* (F_SETFD) with O_CLOEXEC/O_NONBLOCK (open/F_SETFL).
++    // Android FORTIFY aborts fcntl(F_SETFD, O_CLOEXEC) — O_CLOEXEC is 0x80000, not FD_CLOEXEC.
++    if (flags & O_CLOEXEC) {
++        const int fdflags = fcntl(m_fd, F_GETFD);
++        if (fdflags < 0)
++            return false;
++        if (fcntl(m_fd, F_SETFD, fdflags | FD_CLOEXEC) == -1)
++            return false;
++        flags &= ~O_CLOEXEC;
++        if (flags == 0)
++            return true;
++        const int fl = fcntl(m_fd, F_GETFL);
++        if (fl < 0)
++            return false;
++        return fcntl(m_fd, F_SETFL, fl | flags) != -1;
++    }
+     return fcntl(m_fd, F_SETFD, flags) != -1;
+ }
+ 
 diff --git a/src/os/Semaphore.cpp b/src/os/Semaphore.cpp
 index 6877741..3708069 100644
 --- a/src/os/Semaphore.cpp

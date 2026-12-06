@@ -13,6 +13,11 @@ hl.monitor({
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 
+-- Обои: hyprpaper (layer-shell). Конфиг и файл — $XDG_CONFIG_HOME/hypr/{hyprpaper.conf,wallpaper.jpg}.
+hl.on("hyprland.start", function()
+    hl.exec_cmd("hyprpaper")
+end)
+
 hl.config({
     debug = {
         enable_stdout_logs = true, -- весь лог — в hyprland.log лаунчера

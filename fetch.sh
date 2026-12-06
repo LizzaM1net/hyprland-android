@@ -14,6 +14,10 @@ gh hyprgraphics    hyprwm/hyprgraphics        v0.7.0
 gh hyprcursor      hyprwm/hyprcursor          v0.1.14
 gh hyprland-protocols hyprwm/hyprland-protocols v0.8.0
 gh hyprwayland-scanner hyprwm/hyprwayland-scanner v0.4.6
+gh hyprtoolkit     hyprwm/hyprtoolkit         v0.7.0
+gh hyprland-guiutils hyprwm/hyprland-guiutils  v0.2.2
+gh hyprwire        hyprwm/hyprwire            v0.3.1
+gh hyprpaper       hyprwm/hyprpaper           v0.8.5
 # wayland
 gh wayland         wayland-mirror/wayland     1.26.0
 gh wayland-protocols wayland-mirror/wayland-protocols 1.50

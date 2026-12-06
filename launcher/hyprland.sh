@@ -18,6 +18,7 @@ LOG="$R/hyprland.log"
 PIDFILE="$R/hyprland.pid"
 
 export LD_LIBRARY_PATH="$R/lib"
+export PATH="$R/bin:$PATH"
 export HOME="$R/home"
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_CACHE_HOME="$HOME/.cache"
@@ -27,6 +28,22 @@ mkdir -p "$XDG_CONFIG_HOME/hypr" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" 2>/dev/nul
 chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null
 # конфиг по умолчанию — телефонный
 [ -f "$XDG_CONFIG_HOME/hypr/hyprland.lua" ] || [ -f "$XDG_CONFIG_HOME/hypr/hyprland.conf" ] || cp "$R/share/hypr/hyprland-phone.lua" "$XDG_CONFIG_HOME/hypr/hyprland.lua" 2>/dev/null
+# обои: hyprpaper.conf + картинка (сначала текущие обои Android, иначе комплектные)
+[ -f "$XDG_CONFIG_HOME/hypr/hyprpaper.conf" ] || cp "$R/share/hypr/hyprpaper.conf" "$XDG_CONFIG_HOME/hypr/hyprpaper.conf" 2>/dev/null
+if [ ! -f "$XDG_CONFIG_HOME/hypr/wallpaper.jpg" ]; then
+    if [ -f /data/system/users/0/wallpaper_orig ]; then
+        cp /data/system/users/0/wallpaper_orig "$XDG_CONFIG_HOME/hypr/wallpaper.jpg"
+    elif [ -f /data/system/users/0/wallpaper ]; then
+        cp /data/system/users/0/wallpaper "$XDG_CONFIG_HOME/hypr/wallpaper.jpg"
+    elif [ -f "$R/share/hypr/wallpaper.jpg" ]; then
+        cp "$R/share/hypr/wallpaper.jpg" "$XDG_CONFIG_HOME/hypr/wallpaper.jpg"
+    fi
+fi
+# уже лежащий hyprland.lua с прошлого деплоя не содержит autostart — допишем один раз
+LUA="$XDG_CONFIG_HOME/hypr/hyprland.lua"
+if [ -f "$LUA" ] && ! grep -q hyprpaper "$LUA" 2>/dev/null; then
+    printf '\n-- wallpaper\nhl.on("hyprland.start", function()\n    hl.exec_cmd("hyprpaper")\nend)\n' >> "$LUA"
+fi
 
 svc_state() { getprop "init.svc.$1"; }
 
@@ -61,6 +78,7 @@ cleanup() {
     pkill -x keywatch 2>/dev/null
     pkill -x powerwatch 2>/dev/null
     pkill -x sleep_watchdog 2>/dev/null
+    pkill -x hyprpaper 2>/dev/null
 }
 
 # HYPR_NO_TAKEOVER=1 — тестовый режим: графический стек Android не трогаем, кадры не показываются

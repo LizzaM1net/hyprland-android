@@ -33,6 +33,8 @@ mkdir -p "$STAGE/bin" "$STAGE/share/hypr"
 $CC -O2 -o "$STAGE/bin/keywatch" "$HERE/launcher/keywatch.c"
 $CC -O2 -o "$STAGE/bin/powerwatch" "$HERE/launcher/powerwatch.c"
 install -m 644 "$HERE/conf/hyprland-phone.lua" "$STAGE/share/hypr/"
+install -m 644 "$HERE/conf/hyprpaper.conf" "$STAGE/share/hypr/"
+install -m 644 "$HERE/conf/wallpaper.jpg" "$STAGE/share/hypr/"
 du -sh "$STAGE" | cut -f1 | sed 's/^/deploy: размер /'
 
 say "deploy: передача на устройство"

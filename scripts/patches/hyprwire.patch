@@ -1,0 +1,65 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 95fe539..4ab02c0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -14,7 +14,10 @@ include(CTest)
+ include(CheckIncludeFile)
+ include(GNUInstallDirs)
+ 
+-add_subdirectory(scanner)
++# Scanner is a host tool (pugixml); the target library is built separately when cross-compiling.
++if(NOT CMAKE_CROSSCOMPILING AND NOT ANDROID)
++  add_subdirectory(scanner)
++endif()
+ 
+ set(PREFIX ${CMAKE_INSTALL_PREFIX})
+ set(INCLUDE ${CMAKE_INSTALL_FULL_INCLUDEDIR})
+@@ -56,8 +59,10 @@ add_compile_definitions(HT_HIDDEN=public)
+ file(GLOB_RECURSE SRCFILES CONFIGURE_DEPENDS "src/*.cpp" "include/*.hpp")
+ file(GLOB_RECURSE PUBLIC_HEADERS CONFIGURE_DEPENDS "include/*.hpp")
+ 
+-execute_process(COMMAND ./scripts/generateShaderIncludes.sh
+-                WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
++if(EXISTS "${CMAKE_SOURCE_DIR}/scripts/generateShaderIncludes.sh")
++  execute_process(COMMAND ./scripts/generateShaderIncludes.sh
++                  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
++endif()
+ 
+ add_library(hyprwire SHARED ${SRCFILES})
+ target_include_directories(
+diff --git a/scanner/CMakeLists.txt b/scanner/CMakeLists.txt
+index 7dc5729..7475c2a 100644
+--- a/scanner/CMakeLists.txt
++++ b/scanner/CMakeLists.txt
+@@ -1,5 +1,11 @@
+ cmake_minimum_required(VERSION 3.19)
+ 
++# Standalone host build (cmake -S scanner) has no parent HYPRWIRE_VERSION.
++if(NOT HYPRWIRE_VERSION)
++  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" VER_RAW)
++  string(STRIP "${VER_RAW}" HYPRWIRE_VERSION)
++endif()
++
+ project(
+   hyprwire-scanner
+   DESCRIPTION "A protocol code generator for hyprwire"
+@@ -8,6 +14,10 @@ project(
+ include(GNUInstallDirs)
+ include(CMakePackageConfigHelpers)
+ 
++if(NOT VERSION)
++  set(VERSION "${HYPRWIRE_VERSION}")
++endif()
++
+ set(PREFIX ${CMAKE_INSTALL_PREFIX})
+ 
+ set(CMAKE_MESSAGE_LOG_LEVEL "STATUS")
+@@ -40,7 +50,7 @@ target_link_libraries(hyprwire-scanner PRIVATE ${LIBRT} Threads::Threads
+                                                PkgConfig::deps)
+ 
+ target_include_directories(hyprwire-scanner
+-                           PUBLIC "${CMAKE_SOURCE_DIR}/include")
++                           PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../include")
+ 
+ configure_package_config_file(
+   hyprwire-scanner-config.cmake.in hyprwire-scanner-config.cmake
