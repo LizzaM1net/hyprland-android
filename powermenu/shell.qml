@@ -9,6 +9,8 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
+import Quickshell.Io
 
 ShellRoot {
     id: root
@@ -20,22 +22,50 @@ ShellRoot {
     readonly property int fontIcon: 20
     readonly property int btnRadius: 13
 
-    // действия сессии (без QProcess — см. session.cpp старого клиента)
+    // действия сессии — всё через встроенную IPC: Quickshell.Hyprland.dispatch → сокет Hyprland →
+    // lua-диспетчер (CLI-дубль: qs -p <config> ipc call powermenu <fn>, см. IpcHandler ниже).
+    // exit — штатный конец сессии; reboot/shutdown — hl.dsp.exec_cmd: композитор выполнит
+    // setprop от root. Quickshell.execDetached тут НЕ работает (QProcess::startDetached молча
+    // фейлится на bionic — проверено ipc-ping'ом), поэтому process'ы не используем вовсе.
     function exitToAndroid() {
-        console.log("powermenu: exitToAndroid");
-        Quickshell.execDetached(["sh", "-c", "pkill -TERM -x start-hyprland; pkill -TERM -x Hyprland"]);
+        console.log("powermenu: exitToAndroid — dispatch hl.dsp.exit() (штатный конец сессии Hyprland)");
+        // IPC "dispatch <X>" в lua-Hyprland оборачивается в hl.dispatch(<X>) — нужен
+        // конструктор диспетчера; стоковый "exit" без скобок даёт Lua-ошибку (см. hyprland.log)
+        Hyprland.dispatch("hl.dsp.exit()");
+        // уходим сами, пока сокет жив; лаунчер (hyprland.sh trap) вернёт Android-стек
+        Qt.quit();
     }
     function reboot() {
-        console.log("powermenu: reboot");
-        Quickshell.execDetached(["setprop", "sys.powerctl", "reboot"]);
+        console.log("powermenu: reboot (dispatch exec_cmd → setprop sys.powerctl reboot)");
+        Hyprland.dispatch('hl.dsp.exec_cmd("setprop sys.powerctl reboot")');
     }
     function powerOff() {
-        console.log("powermenu: powerOff");
-        Quickshell.execDetached(["setprop", "sys.powerctl", "shutdown"]);
+        console.log("powermenu: powerOff (dispatch exec_cmd → setprop sys.powerctl shutdown)");
+        Hyprland.dispatch('hl.dsp.exec_cmd("setprop sys.powerctl shutdown")');
     }
     function cancel() {
         console.log("powermenu: cancel (тап мимо кнопок / Отмена)");
         Qt.quit();
+    }
+
+    // встроенная IPC quickshell: действия дёргаются без UI —
+    //   qs -p /data/local/tmp/hypr/powermenu ipc call powermenu <fn>
+    // (годится и для биндов Hyprland вместо обёртки powermenu.sh)
+    IpcHandler {
+        target: "powermenu"
+
+        function exit(): void {
+            return root.exitToAndroid();
+        }
+        function reboot(): void {
+            return root.reboot();
+        }
+        function powerOff(): void {
+            return root.powerOff();
+        }
+        function dismiss(): void {
+            return root.cancel();
+        }
     }
 
     PanelWindow {

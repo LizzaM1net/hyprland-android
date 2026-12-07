@@ -17,6 +17,12 @@ export WAYLAND_DISPLAY=wayland-1
 export LD_LIBRARY_PATH="$R/lib/wsegl:$R/lib"
 export HYBRIS_EGLPLATFORM_DIR="$R/lib/wsegl"
 export HYPR_WS_LOG="${HYPR_WS_LOG:-0}"
+# Hyprland IPC (Hyprland.dispatch из shell.qml): signature берём из run-dir —
+# каталог с живым hyprland.lock (в run/hypr/ лежат и старые, мёртвые подписи).
+# Из adb/su окружение Hyprland не наследуется, поэтому только так.
+for d in "$R/run/hypr"/*/; do
+  [ -f "${d}hyprland.lock" ] && export HYPRLAND_INSTANCE_SIGNATURE="$(basename "$d")" && break
+done
 export QT_PLUGIN_PATH="$R/plugins"
 export QT_QPA_PLATFORM_PLUGIN_PATH="$R/plugins/platforms"
 export QT_QPA_FONTDIR="$QS/fonts"

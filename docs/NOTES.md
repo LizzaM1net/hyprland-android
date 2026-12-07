@@ -63,7 +63,17 @@
       смотрит `"id"` в `list -j`.
       На устройстве (06.12): layer 3 Overlay мапится, dmabuf 1344×2992 AB24 крутится, процесс
       стабилен; тап по скриму закрывает меню (ввод работает); toggle проверен в обе стороны.
-      Осталось: тапы по кнопкам, скрин, рестарт композитора под новый bind-путь.
+      **Действия — вся IPC, ни одного process'а:** exit = `Hyprland.dispatch("hl.dsp.exit()")`
+      (штатный конец сессии — гипотеза подтверждена: watchdog видит clean exit, trap лаунчера
+      возвращает Android); reboot/shutdown = `dispatch hl.dsp.exec_cmd("setprop sys.powerctl …")` —
+      reboot реально перезагрузил устройство (uptime 2522→87 c). Дубли в IpcHandler (target
+      `powermenu`) — `qs -p <config> ipc call powermenu <fn>` работает.
+      Грабли: INSTALL_QML_PREFIX обязателен; `Quickshell.execDetached` на bionic молча не работает
+      (QProcess::startDetached=false — потому process'ов в конфиге нет вовсе); IPC-фильтр инстансов
+      по WAYLAND_DISPLAY; `HYPRLAND_INSTANCE_SIGNATURE` из su не наследуется (powermenu.sh берёт
+      по живому hyprland.lock); toggle — только по `"id"` из `list -j` (stdout-сообщение ловится
+      как ложный позитив).
+      Осталось: скрин, тапы по кнопкам, рестарт композитора под новый bind-путь.
       Документация Qt-сборки переехала из hypr-menu/README в `docs/qt-linux-bionic.md`.
 - [x] Весь стек зависимостей собран (56 .so)
 - [x] aquamarine с бэкендом Android

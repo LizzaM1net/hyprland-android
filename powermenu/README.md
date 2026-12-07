@@ -50,6 +50,26 @@ QML-модули quickshell ставятся в `$R/qml/Quickshell` (виден 
 бинарь — `$R/bin/quickshell` (симлинк `qs`, который ставит quickshell, deploy выкидывает —
 висячий абсолютный).
 
+## Действия сессии (встроенная IPC, без process'ов)
+
+Все три действия идут через `Quickshell.Hyprland.dispatch` (сокет Hyprland → lua-диспетчер):
+
+| Кнопка | Dispatch | Проверено |
+|---|---|---|
+| Выйти в Android | `hl.dsp.exit()` — штатный конец сессии; watchdog видит clean exit, trap `hyprland.sh` возвращает Android-стек | ✅ 06.12: SF/zygote снова running |
+| Перезагрузка | `hl.dsp.exec_cmd("setprop sys.powerctl reboot")` | ✅ 06.12: uptime 2522 c → 87 c |
+| Выключение | `hl.dsp.exec_cmd("setprop sys.powerctl shutdown")` | тот же путь, что reboot |
+| Отмена / тап мимо | `Qt.quit()` | ✅ |
+
+`hl.dsp.…` обязателен: IPC `dispatch <X>` в lua-Hyprland оборачивается в `hl.dispatch(<X>)`,
+стоковый `dispatch exit` даёт Lua-ошибку (см. hyprland.log).
+
+Дубль для CLI/биндов (встроенный `IpcHandler`, target `powermenu`):
+
+```sh
+qs -p /data/local/tmp/hypr/powermenu ipc call powermenu exit
+```
+
 ## Грабли
 
 - `INSTALL_QML_PREFIX` обязателен — без него quickshell **не устанавливает** QML-модули (только warning).
@@ -58,6 +78,15 @@ QML-модули quickshell ставятся в `$R/qml/Quickshell` (виден 
 - FindWaylandScanner — из ECM; в тарболе qtbase find-модули лежат в
   `src/qtbase/cmake/3rdparty/extra-cmake-modules/find-modules` (тот путь и подставлен в рецепт).
 - `quickshell -p <dir>` ждёт `shell.qml` внутри каталога; kill/list по тому же `-p` работают через IPC.
+- **`Quickshell.execDetached` не работает на bionic**: `QProcess::startDetached` молча возвращает
+  false (проверено ipc-ping'ом с записью файла — файл не создаётся; PATH при этом в норме).
+  Поэтому в конфиге нет ни одного process'а — только dispatch. Для трекаемых `Process` не проверено.
+- IPC-фильтр инстансов идёт по **display** (`WAYLAND_DISPLAY`): `qs ipc`/`list` без него не видят
+  живой инстанс (instance.lock хранит `wayland/wayland-1`). В powermenu.sh env полный — там ок.
+- `HYPRLAND_INSTANCE_SIGNATURE` из adb/su не наследуется — powermenu.sh берёт каталог
+  `$R/run/hypr/` с живым `hyprland.lock` (там лежат и мёртвые подписи старых запусков).
+- Меню — toggle: повторный вызов `powermenu.sh` при живом инстансе его закрывает
+  (признак живого — `"id"` в `list -j`; без `-j` `list` печатает «No running instances» в stdout).
 
 ## Проверка
 
@@ -70,8 +99,11 @@ QML-модули quickshell ставятся в `$R/qml/Quickshell` (виден 
       dmabuf 1344×2992 AB24 (плюс FBO 1680×3740 — fractional 3.2 Qt округляет до 4, как у hypr-vsync),
       процесс стабилен без ввода; тап по скриму → `cancel()` → чистый выход (ввод работает);
       toggle (kill/start) через IPC проверен в обе стороны
-- [ ] грабли toggle: `qs -p … list` на пустой список печатает «No running instances for …» в stdout —
-      признак живого инстанса только `"id"` в JSON-выводе (`list -j`), см. powermenu.sh
-- [ ] тапы по кнопкам (Отмена/Выключение) на панели, скрин (`scripts/panel-record.sh`)
-- [ ] long-press bind: текущий Hyprland запущен со старым конфигом (путь `menu/menu.sh`) — нужен
-      деплой конфига/рестарт композитора, чтобы bind подхватил `powermenu/powermenu.sh`
+- [x] **Действия через встроенную IPC (06.12):** выход — `Hyprland.dispatch("hl.dsp.exit()")`:
+      сессия завершается штатно, watchdog не рестартует, trap лаунчера возвращает Android
+      (SF/zygote running). Перезагрузка — `dispatch hl.dsp.exec_cmd("setprop sys.powerctl reboot")`:
+      устройство реально перезагрузилось (uptime 2522 c → 87 c). Выключение — тот же путь.
+      Все три продублированы в `IpcHandler` (target `powermenu`) — вызываются через
+      `qs -p <config> ipc call` без UI.
+- [ ] скрин через `scripts/panel-record.sh`; тапы по кнопкам
+- [ ] long-press bind: после рестарта композитора под новым конфигом (путь `powermenu/powermenu.sh`)
