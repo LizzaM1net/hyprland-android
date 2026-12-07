@@ -18,8 +18,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("hyprpaper")
 end)
 
--- Удержание питания → меню сессии (hypr-menu). Короткое нажатие пока ничего не делает.
-hl.bind("XF86PowerOff", hl.dsp.exec_cmd("/data/local/tmp/hypr/menu/menu.sh"), { long_press = true, locked = true })
+-- Удержание питания → power-меню сессии (powermenu на quickshell). Короткое нажатие пока ничего не делает.
+hl.bind("XF86PowerOff", hl.dsp.exec_cmd("/data/local/tmp/hypr/powermenu/powermenu.sh"), { long_press = true, locked = true })
 
 hl.config({
     debug = {
@@ -56,14 +56,8 @@ hl.config({
     },
 })
 
--- Меню сессии (hypr-menu): поверх всего, без рамки и скруглений. Окно мапится прозрачным и показывается
--- только после того, как устаканятся размер и дробный масштаб, — рамка выдавала его раньше времени.
-hl.window_rule({
-    name        = "hypr-menu-noframe",
-    match       = { class = "^hypr-menu$" },
-    border_size = 0,
-    rounding    = 0,
-})
+-- powermenu — layer-shell (overlay): рамки/скругления композитора на нём не рисуются,
+-- window-правило как у xdg-окон не нужно (см. powermenu/shell.qml).
 hl.window_rule({
     name        = "hypr-vsync-noframe",
     match       = { class = "^hypr-vsync$" },

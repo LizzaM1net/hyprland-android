@@ -32,7 +32,7 @@ $ADB get-state >/dev/null 2>&1 || { echo "!!! устройство не подк
 
 if [ "$RESTART" = 1 ]; then
   echo "==> рестарт Hyprland с AQ_PANEL_RECORD ($FRAMES кадров, шаг строк $STEP)"
-  $ADB shell "su -c 'pkill -TERM -x Hyprland; pkill -x hypr-vsync; pkill -x hypr-menu'" 2>/dev/null || true
+  $ADB shell "su -c 'pkill -TERM -x Hyprland; pkill -x hypr-vsync; pkill -x quickshell'" 2>/dev/null || true
   sleep 5
   $ADB shell "su -c 'rm -f $REC.stripes $REC.arm $REC.[0-9]*.raw'"
   $ADB shell "su -c 'env AQ_PANEL_RECORD=$REC AQ_PANEL_RECORD_FRAMES=$FRAMES AQ_PANEL_RECORD_STEP=$STEP AQ_PANEL_RECORD_TIMEOUT_MS=4000 AQ_PANEL_RECORD_FULL=-1 setsid sh $R/hyprland.sh </dev/null >/dev/null 2>&1 &'"

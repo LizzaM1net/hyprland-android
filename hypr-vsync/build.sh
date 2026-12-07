@@ -1,5 +1,5 @@
 #!/bin/sh
-# hypr-vsync против того же Qt, что hypr-menu (префикс стека).
+# hypr-vsync против того же Qt, что powermenu (префикс стека).
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 HA="$(cd "$HERE/.." && pwd)"

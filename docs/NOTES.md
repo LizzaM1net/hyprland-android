@@ -49,6 +49,22 @@
 
 ## Состояние (05.12, ночь)
 
+- [x] **quickshell (06.12): база оболочки собрана; hypr-menu перебазирован на неё (→ powermenu).**
+      quickshell v0.3.2 в стеке (`scripts/pkg/quickshell.sh`, Qt6 Widgets ON в qtbase — требование
+      quickshell; CLI11 добавлен). Включены WAYLAND (layer-shell/session-lock/toplevel) + HYPRLAND
+      (IPC/shortcuts/focus-grab/surface-ext); X11/I3/dbus-сервисы/pipewire/bt/screencopy/jemalloc/crash-handler — OFF
+      (нет в стеке или не нужно). QML-модули → `$R/qml/Quickshell`, бинарь → `$R/bin/quickshell`
+      — **собран** (aarch64 PIE под /system/bin/linker64; все DT_NEEDED из префикса/системы).
+      `powermenu/shell.qml` — чистый QML (PanelWindow overlay + keyboardFocus Exclusive +
+      Quickshell.execDetached для pkill/setprop): **своих плагинов и C++ нет вообще**,
+      session.cpp/jnishim-era обвязка удалена. Грабли: INSTALL_QML_PREFIX обязателен (иначе
+      QML-модули не ставятся), USE_JEMALLOC=OFF (нет libjemalloc), FindWaylandScanner из ECM-модулей qtbase,
+      а также `qs -p … list` печатает «No running instances» в stdout — toggle в powermenu.sh
+      смотрит `"id"` в `list -j`.
+      На устройстве (06.12): layer 3 Overlay мапится, dmabuf 1344×2992 AB24 крутится, процесс
+      стабилен; тап по скриму закрывает меню (ввод работает); toggle проверен в обе стороны.
+      Осталось: тапы по кнопкам, скрин, рестарт композитора под новый bind-путь.
+      Документация Qt-сборки переехала из hypr-menu/README в `docs/qt-linux-bionic.md`.
 - [x] Весь стек зависимостей собран (56 .so)
 - [x] aquamarine с бэкендом Android
 - [x] Hyprland собирается и работает на устройстве: рендер, ввод (тач→указатель), PAGE_FLIP-цикл 120 fps

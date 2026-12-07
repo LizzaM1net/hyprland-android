@@ -12,7 +12,7 @@ export HYBRIS_EGLPLATFORM_DIR="$R/lib/wsegl"
 export HYPR_WS_LOG="${HYPR_WS_LOG:-0}"
 
 pkill -x hypr-vsync >/dev/null 2>&1
-pkill -x hypr-menu >/dev/null 2>&1
+pkill -x quickshell >/dev/null 2>&1
 pkill -x tear-egl >/dev/null 2>&1
 pkill -x tear-shm >/dev/null 2>&1
 sleep 0.3

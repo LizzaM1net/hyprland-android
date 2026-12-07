@@ -15,6 +15,9 @@ STAGE="$OUT/stage"
 say "deploy: подготовка $STAGE"
 rm -rf "$STAGE"; mkdir -p "$STAGE"
 rsync -a "$ROOT$PREFIX/" "$STAGE/"
+# висячие симлинки (например bin/qs → /data/local/tmp/hypr/bin/quickshell из DESTDIR install):
+# adb push их не переносит — выкидываем; относительные lib/*.so.6 остаются
+find "$STAGE" -xtype l -delete
 install -m 644 "$SYSROOT/usr/lib/aarch64-linux-android/libc++_shared.so" "$STAGE/lib/"
 # имена, совпадающие с системными библиотеками Android: наши бинари ссылаются на версионированные имена
 # (libinput.so.10, libjpeg.so.62, libpng16.so), а libandroid.so нужна системная libinput.so
@@ -56,11 +59,11 @@ adb shell "su -c 'rm -rf $R.new $R.old'" >/dev/null
 adb push "$STAGE" "$R.new" >/dev/null || { err "adb push не удался"; exit 1; }
 # adb push каталога: содержимое могло попасть в $R.new/stage — исправляем
 adb shell "su -c '[ -d $R.new/stage ] && mv $R.new/stage/* $R.new/ && rmdir $R.new/stage; chmod -R a+rX $R.new; chmod 755 $R.new/bin/* $R.new/*.sh'"
-# home/лог + клиенты, которые кладёт hypr-menu/deploy.sh (сам compositor stage их не содержит)
+# home/лог + клиенты, которые кладут */deploy.sh (сам compositor stage их не содержит)
 adb shell "su -c 'if [ -d $R ]; then
   [ -d $R/home ] && mv $R/home $R.new/home
   [ -f $R/hyprland.log ] && mv $R/hyprland.log $R.new/hyprland.log
-  [ -d $R/menu ] && mv $R/menu $R.new/menu
+  [ -d $R/powermenu ] && mv $R/powermenu $R.new/powermenu
   [ -d $R/vsync ] && mv $R/vsync $R.new/vsync
   if [ -d $R/lib/wsegl ] && [ ! -d $R.new/lib/wsegl ]; then mkdir -p $R.new/lib; mv $R/lib/wsegl $R.new/lib/wsegl; fi
   mv $R $R.old

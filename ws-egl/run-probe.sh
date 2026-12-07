@@ -1,6 +1,6 @@
 #!/bin/sh
 # Прогон wsegl-probe на устройстве: деплой шима + запуск поверх живого Hyprland.
-# Требует: Hyprland запущен (scripts/menu-test.sh), wayland-1 в $R/run.
+# Требует: Hyprland запущен (scripts/powermenu-test.sh), wayland-1 в $R/run.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BUILD="$(dirname "$HERE")/build/ws-egl"

@@ -5,6 +5,10 @@
 > shim — see `../ws-egl/README.md` and `../hypr-menu/README.md`). The failure analysis
 > below still applies to any Qt client on stock Android (JNI, QFactoryLoader, fonts).
 
+> **SUPERSEDED (06.12):** hypr-menu удалён — клиент перебазирован на quickshell как
+> `powermenu/` (чистый QML, своих плагинов нет). Текущая сборка Qt — `docs/qt-linux-bionic.md`;
+> способ запуска меню и разбор граблей QPA/plugins ниже остаются справкой.
+
 Power menu for Hyprland-on-Android: dark scrim, four buttons (exit to Android / reboot / power off / cancel). Wayland client of the live compositor. Two binaries, same `main.qml` (root `Item`):
 
 | Binary | Path | Renderer | Transport |
