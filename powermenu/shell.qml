@@ -1,11 +1,6 @@
-// powermenu — power-меню сессии на quickshell (../src/quickshell), эквивалент старого hypr-menu.
-// Один слой layer-shell (overlay, fullscreen) с тёмным скримом и вертикальным стеком кнопок.
-// Действия — Quickshell.execDetached (ex-session.cpp); своих C++/QML-плагинов нет вообще.
-//
-// Рендер тот же, что у hypr-menu: Qt Quick → RHI/OpenGL → стоковый wayland-egl QPA →
-// ws-egl → AHardwareBuffer → linux-dmabuf → Hyprland.
-// Размеры — АБСОЛЮТНЫЕ логические пиксели (fullscreen 420×935 при scale 3.2 композитора;
-// Qt сам умножает на DPR при создании буфера).
+// powermenu — power-меню сессии на quickshell. Один layer-shell (overlay, fullscreen):
+// тёмный скрим, стек кнопок (выход в Android / reboot / shutdown / отмена).
+// Рендер: Qt Quick → wayland-egl QPA → ws-egl → dmabuf → Hyprland (см. README.md).
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -15,42 +10,33 @@ import Quickshell.Io
 ShellRoot {
     id: root
 
-    // размеры старого main.qml — проверены на панели, не менять без скрина
+    // абсолютные логические пиксели, проверены на панели (fullscreen 420×935 @ scale 3.2)
     readonly property int btnH: 52
     readonly property int btnW: 302
     readonly property int fontLbl: 16
     readonly property int fontIcon: 20
     readonly property int btnRadius: 13
 
-    // действия сессии — всё через встроенную IPC: Quickshell.Hyprland.dispatch → сокет Hyprland →
-    // lua-диспетчер (CLI-дубль: qs -p <config> ipc call powermenu <fn>, см. IpcHandler ниже).
-    // exit — штатный конец сессии; reboot/shutdown — hl.dsp.exec_cmd: композитор выполнит
-    // setprop от root. Quickshell.execDetached тут НЕ работает (QProcess::startDetached молча
-    // фейлится на bionic — проверено ipc-ping'ом), поэтому process'ы не используем вовсе.
+    // вся сессия — через IPC Hyprland: execDetached на bionic молча не работает (QProcess::startDetached)
     function exitToAndroid() {
-        console.log("powermenu: exitToAndroid — dispatch hl.dsp.exit() (штатный конец сессии Hyprland)");
-        // IPC "dispatch <X>" в lua-Hyprland оборачивается в hl.dispatch(<X>) — нужен
-        // конструктор диспетчера; стоковый "exit" без скобок даёт Lua-ошибку (см. hyprland.log)
-        Hyprland.dispatch("hl.dsp.exit()");
-        // уходим сами, пока сокет жив; лаунчер (hyprland.sh trap) вернёт Android-стек
-        Qt.quit();
+        console.log("powermenu: exitToAndroid");
+        Hyprland.dispatch("hl.dsp.exit()"); // IPC "dispatch <X>" тут оборачивается в hl.dispatch(<X>)
+        Qt.quit(); // лаунчер по trap вернёт Android-стек
     }
     function reboot() {
-        console.log("powermenu: reboot (dispatch exec_cmd → setprop sys.powerctl reboot)");
+        console.log("powermenu: reboot");
         Hyprland.dispatch('hl.dsp.exec_cmd("setprop sys.powerctl reboot")');
     }
     function powerOff() {
-        console.log("powermenu: powerOff (dispatch exec_cmd → setprop sys.powerctl shutdown)");
+        console.log("powermenu: powerOff");
         Hyprland.dispatch('hl.dsp.exec_cmd("setprop sys.powerctl shutdown")');
     }
     function cancel() {
-        console.log("powermenu: cancel (тап мимо кнопок / Отмена)");
+        console.log("powermenu: cancel");
         Qt.quit();
     }
 
-    // встроенная IPC quickshell: действия дёргаются без UI —
-    //   qs -p /data/local/tmp/hypr/powermenu ipc call powermenu <fn>
-    // (годится и для биндов Hyprland вместо обёртки powermenu.sh)
+    // CLI/бинды без UI: qs -p <config> ipc call powermenu <fn>
     IpcHandler {
         target: "powermenu"
 
@@ -71,16 +57,14 @@ ShellRoot {
     PanelWindow {
         id: win
 
-        // весь экран, поверх всего: layer-shell → у окна нет рамок/скруглений композитора,
-        // старое window-правило hypr-menu-noframe больше не нужно
         anchors {
             left: true
             right: true
             top: true
             bottom: true
         }
-        color: "#12121E" // цвет скрима — до загрузки/фейда QML
-        exclusionMode: ExclusionMode.Ignore // fullscreen-меню: exclusiveZone=-1, чужие зоны не учитываем
+        color: "#12121E"
+        exclusionMode: ExclusionMode.Ignore
 
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "quickshell:powermenu"
@@ -90,8 +74,7 @@ ShellRoot {
             id: content
             anchors.fill: parent
 
-            // мягкое появление; задержка — пока размер/дробный масштаб окна устаканятся:
-            // первые кадры после мапа уходят прозрачными (комозитор шлёт scale после мапа)
+            // фейд после мапа: первые кадры прозрачны, пока не придёт дробный масштаб
             opacity: 0
             Timer {
                 interval: 120
@@ -108,7 +91,6 @@ ShellRoot {
                 easing.type: Easing.OutCubic
             }
 
-            // тап мимо кнопок — закрыть меню
             MouseArea {
                 anchors.fill: parent
                 onClicked: root.cancel()
