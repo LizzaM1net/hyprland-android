@@ -25,7 +25,7 @@ build_qtbase() {
       -DFEATURE_pkg_config=ON \
       -DINPUT_opengl=es2 \
       -DFEATURE_vulkan=ON \
-      -DFEATURE_widgets=OFF \
+      -DFEATURE_widgets=ON \
       -DFEATURE_dbus=OFF \
       -DFEATURE_testlib=OFF \
       -DFEATURE_sql=OFF \

@@ -17,7 +17,7 @@ ORDER="${ORDER:-expat pcre2 libffi wayland-host wayland wayland-protocols pixman
         glslang abseil re2 muparser lua tomlplusplus glaze
         hyprcursor hyprgraphics aquamarine Hyprland
         iniparser hyprtoolkit hyprland-guiutils hyprwire hyprpaper
-        ws-egl qtbase qtshadertools qtdeclarative}"
+        ws-egl qtbase qtshadertools qtdeclarative cli11 quickshell}"
 targets=("$@")
 [ ${#targets[@]} -eq 0 ] && targets=($ORDER)
 

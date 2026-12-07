@@ -34,6 +34,8 @@ get libXcursor  https://gitlab.freedesktop.org/xorg/lib/libxcursor    '^libXcurs
 get util-linux  https://github.com/util-linux/util-linux              '^v2\.[0-9]+\.[0-9]+$'
 get abseil-cpp   https://github.com/abseil/abseil-cpp            '^20250814\.[0-9]+$'   # зависимость re2
 get iniparser    https://gitlab.com/iniparser/iniparser          '^v4\.[0-9]+\.[0-9]+$' # hyprtoolkit (иконки .theme)
+get quickshell   https://github.com/outfoxxed/quickshell         '^v0\.[0-9]+\.[0-9]+$' # база оболочки (панели/меню — QML)
+get cli11        https://github.com/CLIUtils/CLI11               '^v2\.[0-9]+\.[0-9]+$' # header-only, нужен quickshell
 # сабмодули Hyprland (в shallow-клоне пустые): udis86 — disassembler для отладочных отчётов
 [ -d "$S/Hyprland/subprojects/udis86/.git" ] || git clone -q --depth 1 https://github.com/canihavesomecoffee/udis86 "$S/Hyprland/subprojects/udis86"
 
