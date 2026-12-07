@@ -1,7 +1,5 @@
 // hypr-vsync — полноэкранный градиент, счётчик FPS, кнопка выхода.
-// Стоковый wayland-egl QPA (как hypr-menu). jnishim — до QGuiApplication.
-#include "jnishim.h"
-
+// Стоковый wayland-egl QPA (как hypr-menu).
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -49,10 +47,6 @@ private:
 
 int main(int argc, char **argv)
 {
-    QString jniError;
-    if (!installFakeJavaVM(&jniError))
-        std::fprintf(stderr, "jnishim: %s\n", qPrintable(jniError));
-
     qputenv("QT_QPA_PLATFORM", "wayland");
 
     QGuiApplication app(argc, argv);

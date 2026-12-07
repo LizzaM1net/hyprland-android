@@ -1,22 +1,27 @@
 #!/bin/sh
-# Сборка hypr-menu под Android (arm64-v8a) против Qt 6.10.3 (пребилд android_arm64_v8a).
-# Гибридный Qt: Gui/Core из нашей сборки (out/qt-android-wayland, wayland ON, vulkan OFF)
+# hypr-menu против Qt из префикса стека (scripts/build.sh qtbase qtdeclarative).
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
-QT_OFFICIAL="${QT:-$HOME/Development/Qt/6.10.3/android_arm64_v8a}"   # Quick/Qml/прочие модули
-QT_WAYLAND="$HOME/Projects/hyprland-android/out/qt-android-wayland"  # наш qtbase c wayland QPA
-NDK="${NDK:-$HOME/Development/sdk/ndk/28.2.13676358}"
+HA="$(cd "$HERE/.." && pwd)"
+# shellcheck disable=SC1091
+. "$HA/scripts/env.sh"
 BUILD="$HERE/build"
+QT_PREFIX="$ROOT$PREFIX"
+
+[ -f "$QT_PREFIX/lib/cmake/Qt6Quick/Qt6QuickConfig.cmake" ] \
+  || { echo "нет Qt Quick в $QT_PREFIX — сначала: ./scripts/build.sh qtbase qtshadertools qtdeclarative"; exit 1; }
+
+if [ -f "$BUILD/CMakeCache.txt" ] && grep -q 'android_arm64\|qt-android-wayland' "$BUILD/CMakeCache.txt"; then
+  rm -rf "$BUILD"
+fi
 
 if [ ! -f "$BUILD/CMakeCache.txt" ]; then
   cmake -S "$HERE" -B "$BUILD" -G Ninja \
     -DCMAKE_MAKE_PROGRAM="$(command -v ninja)" \
-    -DCMAKE_TOOLCHAIN_FILE="$QT_OFFICIAL/lib/cmake/Qt6/qt.toolchain.cmake" \
-    -DQT_HOST_PATH="${QT_HOST_PATH:-$HOME/Development/Qt/6.10.3/macos}" \
-    -DANDROID_NDK_ROOT="$NDK" \
-    -DANDROID_PLATFORM=android-28 \
+    -DCMAKE_TOOLCHAIN_FILE="$QT_PREFIX/lib/cmake/Qt6/qt.toolchain.cmake" \
+    -DQT_HOST_PATH="$QT_HOST" \
+    -DCMAKE_PREFIX_PATH="$QT_PREFIX" \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-    -DCMAKE_PREFIX_PATH="$QT_OFFICIAL;$QT_WAYLAND" \
     "$@"
 fi
 cmake --build "$BUILD"

@@ -36,7 +36,11 @@ else
     exit 1
 fi
 rm -rf "$STAGE/include" "$STAGE/lib/cmake" "$STAGE/lib/pkgconfig" "$STAGE/share/pkgconfig" "$STAGE/share/man" \
+       "$STAGE/mkspecs" "$STAGE/doc" "$STAGE/libexec" "$STAGE/modules" "$STAGE/metatypes" "$STAGE/sbom" \
        "$STAGE"/lib/*.a "$STAGE"/lib/*.la "$STAGE"/lib/*.dylib
+# Qt host-ish leftovers from a DESTDIR install
+rm -f "$STAGE/bin/qmake" "$STAGE/bin/qmake6" "$STAGE/bin/qt-cmake" "$STAGE/bin/qtpaths" "$STAGE/bin/qtpaths6" \
+      "$STAGE/bin/qt-cmake-create" "$STAGE/bin/qt-configure-module" 2>/dev/null || true
 find "$STAGE" -type f \( -name "*.so" -o -name "*.so.*" -o -path "$STAGE/bin/*" \) ! -name "keywatch" -exec sh -c '"$1" --strip-unneeded "$2" 2>/dev/null || true' _ "$STRIP" {} \;
 # лаунчер, аварийный выход, конфиг для телефона
 install -m 755 "$HERE/launcher/hyprland.sh" "$HERE/launcher/restore.sh" "$STAGE/"
@@ -57,10 +61,10 @@ adb shell "su -c 'if [ -d $R ]; then
   [ -d $R/home ] && mv $R/home $R.new/home
   [ -f $R/hyprland.log ] && mv $R/hyprland.log $R.new/hyprland.log
   [ -d $R/menu ] && mv $R/menu $R.new/menu
-  [ -d $R/qt ] && mv $R/qt $R.new/qt
-  if [ -d $R/lib/wsegl ]; then mkdir -p $R.new/lib; mv $R/lib/wsegl $R.new/lib/wsegl; fi
+  [ -d $R/vsync ] && mv $R/vsync $R.new/vsync
+  if [ -d $R/lib/wsegl ] && [ ! -d $R.new/lib/wsegl ]; then mkdir -p $R.new/lib; mv $R/lib/wsegl $R.new/lib/wsegl; fi
   mv $R $R.old
-fi; mv $R.new $R; rm -rf $R.old; ls $R'"
+fi; mv $R.new $R; rm -rf $R.old $R/qt; ls $R'"
 say "deploy: готово. Запуск:"
 echo "  adb shell \"su -c 'setsid sh $R/hyprland.sh </dev/null >/dev/null 2>&1 &'\""
 echo "  adb shell \"su -c 'env HYPR_TIMEOUT=45 setsid sh $R/hyprland.sh </dev/null >/dev/null 2>&1 &'\"   # аварийный выход через 45 с"

@@ -63,11 +63,14 @@ show_errors() { # показать ошибки из лога пакета
     | grep -vE "Werror|-Wno-error|error\.c|error\.h|g_iconv|check for|Checking whether" | head -n "${2:-12}"
 }
 
+QT_VER="${QT_VER:-6.10.3}"
+QT_HOST="${QT_HOST_PATH:-$HOME/Development/Qt/$QT_VER/macos}"
+
 # --- шаблоны (перегенерируются при каждом запуске, атомарно) -------------------
 render_templates() {
   mkdir -p "$BUILD"
   local t
-  for t in cross.ini toolchain.cmake cross-pkg-config host-pkg-config; do
+  for t in cross.ini toolchain.cmake qt-linux-toolchain.cmake cross-pkg-config host-pkg-config; do
     sed -e "s|@HA@|$HA|g" -e "s|@NDK@|$NDK|g" -e "s|@API@|$API|g" -e "s|@PREFIX@|$PREFIX|g" \
         -e "s|@ROOT@|$ROOT|g" -e "s|@HOST@|$HOST|g" -e "s|@TC@|$TC|g" -e "s|@TRIPLE@|$TRIPLE|g" -e "s|@SYSROOT@|$SYSROOT|g" \
         -e "s|@PKGCONF@|$PKGCONF|g" -e "s|@CFLAGS@|$CFLAGS|g" -e "s|@LDFLAGS@|$LDFLAGS|g" \
@@ -77,6 +80,47 @@ render_templates() {
         "$HA/scripts/templates/$t.in" > "$BUILD/.tmp.$t.$$" && mv -f "$BUILD/.tmp.$t.$$" "$BUILD/$t" || return 1
   done
   chmod +x "$BUILD/cross-pkg-config" "$BUILD/host-pkg-config"
+}
+
+# Qt-модуль: Linux-on-bionic тулчейн (не android.toolchain.cmake).
+qt_cmake_cfg() {
+  local pkg="$1"; shift
+  mkdir -p "$LOGS" "$BUILD/$pkg"
+  : > "$LOGS/$pkg.log"
+  log_run "$pkg" cmake -S "$(src_of "$pkg")" -B "$BUILD/$pkg" -G Ninja \
+      --toolchain "$BUILD/qt-linux-toolchain.cmake" \
+      -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_MAKE_PROGRAM="$(command -v ninja)" \
+      -DPKG_CONFIG_EXECUTABLE="$PKG_CONFIG" \
+      -DQT_HOST_PATH="$QT_HOST" \
+      -DQT_QMAKE_TARGET_MKSPEC=linux-clang-libc++ \
+      -DQT_NO_HANDLE_APPLE_SINGLE_ARCH_CROSS_COMPILING=ON \
+      -DQT_BUILD_EXAMPLES=FALSE \
+      -DQT_BUILD_TESTS=FALSE \
+      -DQT_BUILD_BENCHMARKS=FALSE \
+      "$@"
+}
+
+# Последующие Qt-модули: тулчейн из установленного qtbase (chainload linux-on-bionic).
+qt_module_cfg() {
+  local pkg="$1"; shift
+  mkdir -p "$LOGS" "$BUILD/$pkg"
+  : > "$LOGS/$pkg.log"
+  log_run "$pkg" cmake -S "$(src_of "$pkg")" -B "$BUILD/$pkg" -G Ninja \
+      -DCMAKE_TOOLCHAIN_FILE="$ROOT$PREFIX/lib/cmake/Qt6/qt.toolchain.cmake" \
+      -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+      -DCMAKE_PREFIX_PATH="$ROOT$PREFIX" \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_MAKE_PROGRAM="$(command -v ninja)" \
+      -DQT_HOST_PATH="$QT_HOST" \
+      -DQT_ADDITIONAL_HOST_PACKAGES_PREFIX_PATH="$HOST" \
+      -DQT_ADDITIONAL_PACKAGES_PREFIX_PATH="$HOST" \
+      -DQT_NO_HANDLE_APPLE_SINGLE_ARCH_CROSS_COMPILING=ON \
+      -DQT_BUILD_EXAMPLES=FALSE \
+      -DQT_BUILD_TESTS=FALSE \
+      -DQT_BUILD_BENCHMARKS=FALSE \
+      "$@"
 }
 
 src_of() { # каталог исходников пакета: pkgdir (абсолютный или относительно $SRC) или $SRC/<pkg>

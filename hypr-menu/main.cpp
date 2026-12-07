@@ -5,8 +5,6 @@
 // eglGetPlatformDisplay(WAYLAND) → fake ANativeWindow → вендор EGL (PowerVR)
 // → AHardwareBuffer → linux-dmabuf → Hyprland. Zero-copy.
 //
-// jnishim — до QGuiApplication (см. docs/qt-android-standalone.md).
-#include "jnishim.h"
 #include "session.h"
 
 #include <QCoreApplication>
@@ -15,14 +13,9 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
-#include <cstdio>
 
 int main(int argc, char **argv)
 {
-    QString jniError;
-    if (!installFakeJavaVM(&jniError))
-        std::fprintf(stderr, "jnishim: %s\n", qPrintable(jniError));
-
     qputenv("QT_QPA_PLATFORM", "wayland");
 
     QGuiApplication app(argc, argv);

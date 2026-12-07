@@ -36,3 +36,21 @@ get abseil-cpp   https://github.com/abseil/abseil-cpp            '^20250814\.[0-
 get iniparser    https://gitlab.com/iniparser/iniparser          '^v4\.[0-9]+\.[0-9]+$' # hyprtoolkit (иконки .theme)
 # сабмодули Hyprland (в shallow-клоне пустые): udis86 — disassembler для отладочных отчётов
 [ -d "$S/Hyprland/subprojects/udis86/.git" ] || git clone -q --depth 1 https://github.com/canihavesomecoffee/udis86 "$S/Hyprland/subprojects/udis86"
+
+# Qt 6.10.3 (тарболы). qtbase уже может быть распакован с патчами — не трогаем.
+QT_VER="${QT_VER:-6.10.3}"
+qt_mod() {
+  [ -d "$S/$1" ] && return 0
+  local tar="$S/${1}-everywhere-src-${QT_VER}.tar.xz"
+  local url="https://download.qt.io/official_releases/qt/6.10/${QT_VER}/submodules/${1}-everywhere-src-${QT_VER}.tar.xz"
+  if [ ! -f "$tar" ]; then
+    echo "fetch $1 $QT_VER ..."
+    curl -L --fail -o "$tar" "$url"
+  fi
+  tar -C "$S" -xf "$tar"
+  mv "$S/${1}-everywhere-src-${QT_VER}" "$S/$1"
+  echo "$1 $QT_VER"
+}
+qt_mod qtshadertools
+qt_mod qtdeclarative
+[ -d "$S/qtbase" ] || qt_mod qtbase

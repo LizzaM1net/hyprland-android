@@ -24,10 +24,20 @@ adb shell "su -c 'sh /data/local/tmp/hypr/menu/menu.sh'"
 и первое решение было самописным: свой wayland-клиент (`waylandwm.cpp`) + QQuickRenderControl
 + свой QPA `hyprheadless` (детали — `docs/hypr-menu.md`, история и грабли того пути там же).
 ws-egl шим (собранный из libhybris, `../ws-egl/`) закрыл дыру на уровне EGL — самописный
-путь удалён. QtQml/QtQuick всё ещё из пребилда (`/data/local/tmp/qmlshell`, vulkan ON) при
-нашем Gui (vulkan OFF) — из-за этого остался `libqt-vulkan-abi-stub.so` (см. ниже).
+путь удалён. Qt (qtbase + qtdeclarative) собирается Linux-cmake + NDK/bionic в тот же
+префикс, что и стек: `./scripts/build.sh qtbase qtshadertools qtdeclarative`.
 
-## Грабли при сборке qtbase (воспроизведению подлежит)
+## Сборка Qt (Linux-on-bionic)
+
+Рецепты: `scripts/pkg/{ws-egl,qtbase,qtshadertools,qtdeclarative}.sh`.
+Тулчейн `build/qt-linux-toolchain.cmake`: `CMAKE_SYSTEM_NAME=Linux`, компилятор
+`aarch64-linux-android`, `-DQT_UNIX_ON_ANDROID` (без `Q_OS_ANDROID`/JNI).
+Патчи: `scripts/patches/qtbase-unix-on-android.patch`,
+`scripts/patches/qtbase-wayland-egl-eglws.patch`.
+
+Старый android-qtbase + qmlshell + `jnishim` больше не используются.
+
+## Грабли при сборке qtbase (исторически, android-cmake)
 
 1. Qt **принудительно выключает pkg-config для Android** (`QtBuildRepoHelpers`: APPLE/ANDROID/WASM →
    pkg_config_enabled=OFF). Лечится `-feature-pkg-config`; env `PKG_CONFIG` = обёртка
@@ -58,17 +68,12 @@ ws-egl шим (собранный из libhybris, `../ws-egl/`) закрыл д�
 
 | Файл | Что |
 |---|---|
-| `main.cpp` | GPU-путь: QQuickRenderControl + wayland-клиент (`waylandwm`); `installFakeJavaVM` |
-| `main_legacy.cpp` | software-путь (`hypr-menu-sw`) |
-| `waylandwm.{h,cpp}` | wayland-клиент: xdg-shell, linux-dmabuf, wl_seat; пул AHardwareBuffer → EGLImage → FBO |
-| `qpa-headless/` | QPA-плагин `hyprheadless` (EGL_DEFAULT_DISPLAY, FreeType, без ввода) |
+| `main.cpp` | QGuiApplication + QQuickView, стоковый wayland-egl QPA |
 | `session.{h,cpp}` | `Session` — QML-контекст (exitToAndroid/reboot/powerOff через QProcess) |
 | `main.qml` | UI меню (корень `Item`; скрим, кнопки, тап мимо = закрыть) |
-| `jnishim.{h,cpp}` | фейковый JavaVM для Qt без Activity |
-| `vulkan_abi_stub.cpp` / `.map` | недостающие vulkan-символы Gui для пребилда Quick |
-| `menu.sh` | env для запуска под Hyprland + выбор бинаря |
-| `build.sh` | cmake против пребилда Qt + наш префикс; wayland-scanner кодоген протоколов |
-| `deploy.sh` | push на устройство: `$R/menu/` + qt-библиотеки и плагины в `$R/qt/` |
+| `menu.sh` | env: `QT_PLUGIN_PATH=$R/plugins`, `QML_IMPORT_PATH=$R/qml`, ws-egl |
+| `build.sh` | cmake против Qt из `$ROOT$PREFIX` (`scripts/build.sh qtdeclarative`) |
+| `deploy.sh` | push бинаря и QML в `$R/menu/` (сам Qt едет `scripts/deploy.sh`) |
 | `../conf/hyprland-phone.lua` | `hl.bind("XF86PowerOff", …, { long_press = true })` → `menu.sh` |
 
 ## Статус

@@ -1,0 +1,50 @@
+# Qt as Linux (CMAKE_SYSTEM_NAME=Linux) linked against bionic via the NDK clang.
+# Compiler triple stays aarch64-linux-android@API@ so __ANDROID__ remains set;
+# QT_UNIX_ON_ANDROID makes qsystemdetection.h skip Q_OS_ANDROID.
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+set(CMAKE_CROSSCOMPILING TRUE)
+set(QT_UNIX_ON_ANDROID ON)
+
+set(CMAKE_C_COMPILER "@TC@/bin/@TRIPLE@-clang")
+set(CMAKE_CXX_COMPILER "@TC@/bin/@TRIPLE@-clang++")
+set(CMAKE_AR "@TC@/bin/llvm-ar" CACHE FILEPATH "")
+set(CMAKE_NM "@TC@/bin/llvm-nm" CACHE FILEPATH "")
+set(CMAKE_RANLIB "@TC@/bin/llvm-ranlib" CACHE FILEPATH "")
+set(CMAKE_STRIP "@TC@/bin/llvm-strip" CACHE FILEPATH "")
+
+set(CMAKE_SYSROOT "@SYSROOT@")
+# NDK кладёт libEGL/libGLESv2 в usr/lib/aarch64-linux-android/<API>/, не в usr/lib.
+set(CMAKE_LIBRARY_ARCHITECTURE aarch64-linux-android)
+list(APPEND CMAKE_SYSTEM_LIBRARY_PATH
+  "@SYSROOT@/usr/lib/aarch64-linux-android/@API@")
+if(NOT "@ROOT@@PREFIX@" IN_LIST CMAKE_FIND_ROOT_PATH)
+  list(INSERT CMAKE_FIND_ROOT_PATH 0 "@ROOT@@PREFIX@")
+endif()
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+
+set(CMAKE_C_FLAGS_INIT "@CFLAGS@ -DQT_UNIX_ON_ANDROID")
+set(CMAKE_CXX_FLAGS_INIT "@CFLAGS@ -DQT_UNIX_ON_ANDROID")
+string(APPEND CMAKE_EXE_LINKER_FLAGS_INIT " -L@ROOT@@PREFIX@/lib")
+string(APPEND CMAKE_SHARED_LINKER_FLAGS_INIT " -L@ROOT@@PREFIX@/lib")
+string(APPEND CMAKE_MODULE_LINKER_FLAGS_INIT " -L@ROOT@@PREFIX@/lib")
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_INSTALL_RPATH "\$ORIGIN/../lib:\$ORIGIN")
+set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
+set(CMAKE_PREFIX_PATH "@ROOT@@PREFIX@")
+
+# NDK has GLES, not desktop GL/gl.h. Pin FindOpenGL at the sysroot copies.
+set(OPENGL_INCLUDE_DIR "@SYSROOT@/usr/include" CACHE PATH "")
+set(OPENGL_EGL_INCLUDE_DIR "@SYSROOT@/usr/include" CACHE PATH "")
+set(OPENGL_GLES2_INCLUDE_DIR "@SYSROOT@/usr/include" CACHE PATH "")
+set(OPENGL_GLES3_INCLUDE_DIR "@SYSROOT@/usr/include" CACHE PATH "")
+set(OPENGL_egl_LIBRARY "@SYSROOT@/usr/lib/aarch64-linux-android/@API@/libEGL.so" CACHE FILEPATH "")
+set(OPENGL_gles2_LIBRARY "@SYSROOT@/usr/lib/aarch64-linux-android/@API@/libGLESv2.so" CACHE FILEPATH "")
+set(OPENGL_gles3_LIBRARY "@SYSROOT@/usr/lib/aarch64-linux-android/@API@/libGLESv3.so" CACHE FILEPATH "")
+set(GLESv2_LIBRARY "@SYSROOT@/usr/lib/aarch64-linux-android/@API@/libGLESv2.so" CACHE FILEPATH "")
+set(GLESv2_INCLUDE_DIR "@SYSROOT@/usr/include" CACHE PATH "")
+set(EGL_LIBRARY "@SYSROOT@/usr/lib/aarch64-linux-android/@API@/libEGL.so" CACHE FILEPATH "")
+set(EGL_INCLUDE_DIR "@SYSROOT@/usr/include" CACHE PATH "")
