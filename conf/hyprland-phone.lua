@@ -18,6 +18,11 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("hyprpaper")
 end)
 
+-- Статусбар (quickshell, постоянный инстанс): часы слева, сеть/wifi/аккумулятор справа.
+hl.on("hyprland.start", function()
+    hl.exec_cmd("sh /data/local/tmp/hypr/statusbar/statusbar.sh")
+end)
+
 -- Удержание питания → power-меню сессии (powermenu на quickshell). Короткое нажатие пока ничего не делает.
 hl.bind("XF86PowerOff", hl.dsp.exec_cmd("/data/local/tmp/hypr/powermenu/powermenu.sh"), { long_press = true, locked = true })
 

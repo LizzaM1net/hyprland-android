@@ -26,6 +26,7 @@ build_qtbase() {
       -DINPUT_opengl=es2 \
       -DFEATURE_vulkan=ON \
       -DFEATURE_widgets=ON \
+      -DFEATURE_forkfd_pidfd=OFF \   # bionic: vfork-child QProcess падает (FailedToStart), обычный fork — ок
       -DFEATURE_dbus=OFF \
       -DFEATURE_testlib=OFF \
       -DFEATURE_sql=OFF \
