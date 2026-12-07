@@ -99,10 +99,29 @@ index 63a5d77..e109b96 100644
      m_aqBackend = CBackend::create(implementations, options);
  
 diff --git a/src/desktop/state/FadingOutState.cpp b/src/desktop/state/FadingOutState.cpp
-index a0f453b..502e734 100644
+index a0f453b..8759696 100644
 --- a/src/desktop/state/FadingOutState.cpp
 +++ b/src/desktop/state/FadingOutState.cpp
-@@ -24,20 +24,22 @@ void CFadingOutState::add(SP<IFadeout> fadeout) {
+@@ -2,14 +2,18 @@
+ #include "../../debug/log/Logger.hpp"
+ #include "../../event/EventBus.hpp"
+ #include "../../output/Monitor.hpp"
++#include "../../render/Renderer.hpp"
+ 
+ #include <algorithm>
++#include <vector>
+ 
+ using namespace Desktop;
+ 
+ CFadingOutState::CFadingOutState() {
+     // Collect after animation updates and their final damage callbacks have unwound,
+     // even when DPMS or direct scanout prevents a composited frame.
++    // [hypr-android] cleanup() itself damages: otherwise VFR keeps the last KMS
++    // buffer, which still contains the snapshot.
+     m_tickListener = Event::bus()->m_events.tick.listen([this] { cleanup(); });
+ }
+ 
+@@ -24,20 +28,37 @@ void CFadingOutState::add(SP<IFadeout> fadeout) {
      m_fadeouts.emplace_back(fadeout);
  }
  
@@ -115,35 +134,50 @@ index a0f453b..502e734 100644
 -    cleanup(monitor);
 +    return cleanup(monitor);
  }
--
--void CFadingOutState::cleanup(PHLMONITOR monitor) {
 +bool CFadingOutState::cleanup(PHLMONITOR monitor) {
-     const auto SIZEBEFORE = m_fadeouts.size();
++    std::vector<PHLMONITOR> damaged;
++    const auto              SIZEBEFORE = m_fadeouts.size();
  
-     std::erase_if(m_fadeouts, [&](const auto& fadeout) { return !fadeout || fadeout->monitor().expired() || ((!monitor || fadeout->monitor() == monitor) && fadeout->done()); });
+-void CFadingOutState::cleanup(PHLMONITOR monitor) {
+-    const auto SIZEBEFORE = m_fadeouts.size();
++    std::erase_if(m_fadeouts, [&](const auto& fadeout) {
++        const bool drop = !fadeout || fadeout->monitor().expired() || ((!monitor || fadeout->monitor() == monitor) && fadeout->done());
++        if (drop && fadeout) {
++            if (const auto m = fadeout->monitor().lock())
++                damaged.push_back(m);
++        }
++        return drop;
++    });
+ 
+-    std::erase_if(m_fadeouts, [&](const auto& fadeout) { return !fadeout || fadeout->monitor().expired() || ((!monitor || fadeout->monitor() == monitor) && fadeout->done()); });
++    if (SIZEBEFORE == m_fadeouts.size())
++        return false;
  
 -    if (SIZEBEFORE != m_fadeouts.size())
-+    if (SIZEBEFORE != m_fadeouts.size()) {
-         LOG(Log::DEBUG, "Cleanup: removed {} fadeouts", SIZEBEFORE - m_fadeouts.size());
-+        return true;
+-        LOG(Log::DEBUG, "Cleanup: removed {} fadeouts", SIZEBEFORE - m_fadeouts.size());
++    LOG(Log::DEBUG, "Cleanup: removed {} fadeouts", SIZEBEFORE - m_fadeouts.size());
++    // Tick path never reached renderMonitor's "fadeout removed -> damage" hook:
++    // animations.enabled=false finishes the snapshot in one tick, then this
++    // listener drops it with the last KMS buffer still showing that snapshot.
++    if (g_pHyprRenderer) {
++        for (auto const& m : damaged)
++            g_pHyprRenderer->damageMonitor(m);
 +    }
-+    return false;
++    return true;
  }
  
  void CFadingOutState::clear() {
 diff --git a/src/desktop/state/FadingOutState.hpp b/src/desktop/state/FadingOutState.hpp
-index 508c09d..2ed4b8c 100644
+index 508c09d..de2bef1 100644
 --- a/src/desktop/state/FadingOutState.hpp
 +++ b/src/desktop/state/FadingOutState.hpp
-@@ -19,11 +19,15 @@ namespace Desktop {
+@@ -19,11 +19,13 @@ namespace Desktop {
          const std::vector<SP<IFadeout>>& fadeouts() const;
  
          void                             add(SP<IFadeout> fadeout);
 -        void                             cleanupForMonitor(PHLMONITOR monitor);
-+        /* [hypr-android] возвращает true, если удалили хотя бы один fadeout —
-+         * вызывающий должен заскейлить кадр: закоммиченный буфер может ещё
-+         * содержать снимок уже уничтоженного окна (VFR-выход замораживает
-+         * последний KMS-буфер на панели) */
++        /* [hypr-android] cleanup() сам бьёт damageMonitor по снятым fadeout.
++         * Tick-путь иначе не планирует кадр: VFR держит KMS-буфер со снимком. */
 +        bool                             cleanupForMonitor(PHLMONITOR monitor);
          void                             clear();
  
