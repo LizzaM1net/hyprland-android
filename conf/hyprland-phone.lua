@@ -26,6 +26,17 @@ end)
 -- Удержание питания → показать power-меню (если уже открыто — ничего). Короткое нажатие пока ничего не делает.
 hl.bind("XF86PowerOff", hl.dsp.exec_cmd("/data/local/tmp/hypr/shell/shell.sh powermenu"), { long_press = true, locked = true })
 
+-- Скриншот: громкость+ и питание, громкость- и питание, обе громкости.
+-- Вторая клавиша может прийти любой, поэтому оба порядка.
+local screenshot = hl.dsp.exec_cmd("/data/local/tmp/hypr/shell/shell.sh screenshot")
+hl.bind("XF86AudioRaiseVolume + XF86PowerOff", screenshot, { locked = true })
+hl.bind("XF86PowerOff + XF86AudioRaiseVolume", screenshot, { locked = true })
+hl.bind("XF86AudioLowerVolume + XF86PowerOff", screenshot, { locked = true })
+hl.bind("XF86PowerOff + XF86AudioLowerVolume", screenshot, { locked = true })
+hl.bind("XF86AudioRaiseVolume + XF86AudioLowerVolume", screenshot, { locked = true })
+hl.bind("XF86AudioLowerVolume + XF86AudioRaiseVolume", screenshot, { locked = true })
+hl.permission({ binary = "/data/local/tmp/hypr/bin/quickshell", type = "screencopy", mode = "allow" })
+
 hl.config({
     debug = {
         enable_stdout_logs = true, -- весь лог — в hyprland.log лаунчера

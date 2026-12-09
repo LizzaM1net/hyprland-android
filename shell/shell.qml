@@ -42,6 +42,9 @@ ShellRoot {
         function powermenu(): void {
             root.showMenu();
         }
+        function screenshot(): void {
+            shots.shoot();
+        }
         function dismiss(): void {
             root.hideMenu();
         }
@@ -57,6 +60,9 @@ ShellRoot {
     }
 
     StatusBar {}
+    Screenshot {
+        id: shots
+    }
     PowerMenu {
         controller: root
     }

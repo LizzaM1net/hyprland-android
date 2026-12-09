@@ -2,6 +2,7 @@
 # Оболочка quickshell ($R/shell/shell.qml): один процесс, бар + power-меню.
 #   shell.sh            — старт, если ещё не запущена (hyprland.start)
 #   shell.sh powermenu  — показать меню (удержание питания); уже открытое не трогает
+#   shell.sh screenshot — кадр экрана (quickshell просит wlr-screencopy)
 #   shell.sh dismiss|exit|reboot|powerOff
 R=/data/local/tmp/hypr
 QS="$R/shell"
@@ -61,7 +62,7 @@ wait_running() {
 }
 
 case "${1:-}" in
-  powermenu|dismiss|exit|reboot|powerOff)
+  powermenu|screenshot|dismiss|exit|reboot|powerOff)
     running || start
     wait_running || exit 1
     exec "$R/bin/quickshell" -p "$QS" ipc call shell "$1"
