@@ -63,8 +63,7 @@ adb shell "su -c '[ -d $R.new/stage ] && mv $R.new/stage/* $R.new/ && rmdir $R.n
 adb shell "su -c 'if [ -d $R ]; then
   [ -d $R/home ] && mv $R/home $R.new/home
   [ -f $R/hyprland.log ] && mv $R/hyprland.log $R.new/hyprland.log
-  [ -d $R/powermenu ] && mv $R/powermenu $R.new/powermenu
-  [ -d $R/statusbar ] && mv $R/statusbar $R.new/statusbar
+  [ -d $R/shell ] && mv $R/shell $R.new/shell
   [ -d $R/vsync ] && mv $R/vsync $R.new/vsync
   if [ -d $R/lib/wsegl ] && [ ! -d $R.new/lib/wsegl ]; then mkdir -p $R.new/lib; mv $R/lib/wsegl $R.new/lib/wsegl; fi
   mv $R $R.old

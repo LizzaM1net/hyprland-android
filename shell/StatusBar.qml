@@ -1,7 +1,6 @@
-// statusbar — статусбар в android-стиле на quickshell: слева часы, справа мобильная сеть,
-// wifi, аккумулятор. Постоянный layer-shell (top) со своей exclusive-zone.
-// Геометрия (высота бара, вырез-«пилюля», радиус углов) — display.json, его снимает
-// query-display.sh из dumpsys display живого Android; без файла — дефолты Pixel 10 Pro XL.
+// Статусбар в android-стиле: слева часы, справа мобильная сеть, wifi, аккумулятор.
+// Постоянный layer-shell (top) со своей exclusive-zone.
+// Геометрия — display.json (query-display.sh из dumpsys display); без файла — дефолты Pixel 10 Pro XL.
 // Данные: sysfs/proc напрямую (FileView), сеть — dumpsys telephony.registry (Process,
 // нужен живой system_server: в Hyprland-сессии zygote остановлен → иконка без уровня).
 import QtQuick
@@ -9,7 +8,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
 
-ShellRoot {
+PanelWindow {
     id: root
 
     // дефолты = Pixel 10 Pro XL (display.json, см. query-display.sh)
@@ -23,12 +22,19 @@ ShellRoot {
     property int mobileLevel: -1
     property string mobileOperator: ""
 
-    Component.onCompleted: {
-        try {
-            geo = JSON.parse(displayView.text());
-        } catch (e) {}
-        pollPower();
+    anchors {
+        left: true
+        right: true
+        top: true
     }
+    implicitHeight: geo.barHeight
+    exclusionMode: ExclusionMode.Auto // окно под баром получит exclusive-zone
+    color: "transparent"
+
+    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.namespace: "quickshell:statusbar"
+
+    Component.onCompleted: pollPower()
 
     function pollPower() {
         if (displayView.loaded) {
@@ -50,10 +56,22 @@ ShellRoot {
         }
     }
 
-    FileView { id: displayView; path: "/data/local/tmp/hypr/statusbar/display.json" }
-    FileView { id: batteryCap; path: "/sys/class/power_supply/battery/capacity" }
-    FileView { id: batteryStatus; path: "/sys/class/power_supply/battery/status" }
-    FileView { id: wifiProc; path: "/proc/net/wireless" }
+    FileView {
+        id: displayView
+        path: Quickshell.shellDir + "/display.json"
+    }
+    FileView {
+        id: batteryCap
+        path: "/sys/class/power_supply/battery/capacity"
+    }
+    FileView {
+        id: batteryStatus
+        path: "/sys/class/power_supply/battery/status"
+    }
+    FileView {
+        id: wifiProc
+        path: "/proc/net/wireless"
+    }
 
     Timer {
         interval: 5000
@@ -68,8 +86,7 @@ ShellRoot {
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: regQuery.exec(["/system/bin/sh", "-c",
-            "dumpsys telephony.registry 2>/dev/null | head -c 20000"])
+        onTriggered: regQuery.exec(["/system/bin/sh", "-c", "dumpsys telephony.registry 2>/dev/null | head -c 20000"])
     }
     Process {
         id: regQuery
@@ -90,41 +107,39 @@ ShellRoot {
         }
     }
 
-    SystemClock { id: clock; precision: SystemClock.Minutes }
+    SystemClock {
+        id: clock
+        precision: SystemClock.Minutes
+    }
 
-    PanelWindow {
-        id: bar
+    Item {
+        anchors.fill: parent
 
-        anchors { left: true; right: true; top: true }
-        implicitHeight: root.geo.barHeight
-        exclusionMode: ExclusionMode.Auto // окно под баром получит exclusive-zone
-        color: "transparent"
+        Text {
+            x: 14
+            anchors.verticalCenter: parent.verticalCenter
+            text: Qt.formatDateTime(clock.date, "HH:mm")
+            font.pixelSize: 15
+            font.family: "Roboto"
+            color: "#ECEFF4"
+            font.weight: Font.Medium
+        }
 
-        WlrLayershell.layer: WlrLayer.Top
-        WlrLayershell.namespace: "quickshell:statusbar"
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: 14
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
 
-        Item {
-            anchors.fill: parent
-
-            Text {
-                x: 14
-                anchors.verticalCenter: parent.verticalCenter
-                text: Qt.formatDateTime(clock.date, "HH:mm")
-                font.pixelSize: 15
-                font.family: "Roboto"
-                color: "#ECEFF4"
-                font.weight: Font.Medium
+            SignalIcon {
+                level: root.mobileLevel
             }
-
-            Row {
-                anchors.right: parent.right
-                anchors.rightMargin: 14
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
-
-                SignalIcon { level: root.mobileLevel }
-                WifiIcon { level: root.wifiLevel }
-                BatteryIcon { percent: root.batteryPct; charging: root.charging }
+            WifiIcon {
+                level: root.wifiLevel
+            }
+            BatteryIcon {
+                percent: root.batteryPct
+                charging: root.charging
             }
         }
     }

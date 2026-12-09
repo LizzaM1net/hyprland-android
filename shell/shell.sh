@@ -1,8 +1,10 @@
 #!/system/bin/sh
-# statusbar — постоянный инстанс quickshell ($R/statusbar/shell.qml).
-# Стартует из hyprland.start (conf/hyprland-phone.lua); повторный запуск — no-op.
+# Оболочка quickshell ($R/shell/shell.qml): один процесс, бар + power-меню.
+#   shell.sh            — старт, если ещё не запущена (hyprland.start)
+#   shell.sh powermenu  — показать меню (удержание питания); уже открытое не трогает
+#   shell.sh dismiss|exit|reboot|powerOff
 R=/data/local/tmp/hypr
-QS="$R/statusbar"
+QS="$R/shell"
 
 export XDG_RUNTIME_DIR="$R/run"
 export HOME="$QS/xdg"
@@ -39,6 +41,32 @@ export QML_IMPORT_PATH="$R/qml"
 export QML2_IMPORT_PATH="$R/qml"
 export QT_FORCE_STDERR_LOGGING=1
 
-"$R/bin/quickshell" -p "$QS" list -j 2>/dev/null | grep -q '"id"' && exit 0
+running() {
+  "$R/bin/quickshell" -p "$QS" list -j 2>/dev/null | grep -q '"id"'
+}
 
-setsid "$R/bin/quickshell" -p "$QS" </dev/null >>"$QS/statusbar.log" 2>&1 &
+start() {
+  running && return 0
+  setsid "$R/bin/quickshell" -p "$QS" </dev/null >>"$QS/shell.log" 2>&1 &
+}
+
+wait_running() {
+  i=0
+  while [ "$i" -lt 50 ]; do
+    running && return 0
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+case "${1:-}" in
+  powermenu|dismiss|exit|reboot|powerOff)
+    running || start
+    wait_running || exit 1
+    exec "$R/bin/quickshell" -p "$QS" ipc call shell "$1"
+    ;;
+  *)
+    start
+    ;;
+esac

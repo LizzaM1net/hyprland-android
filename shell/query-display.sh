@@ -1,6 +1,6 @@
 #!/bin/bash
 # Геометрия экрана из живого Android (dumpsys display: cutout, rounded corners, статусбар-инсеты)
-# → display.json на устройстве, statusbar/shell.qml читает его через FileView.
+# → display.json, shell/StatusBar.qml читает его через FileView.
 # Запускать при живом system_server (обычный Android); в Hyprland-сессии dumpsys недоступен —
 # QML при отсутствии файла берёт дефолты. Пересчёт: координаты Android (displayWidth-пространство)
 # ÷ physicalPixelDisplaySizeRatio → панель 1344×2992 → ÷ SCALE → логические пиксели сессии.
@@ -26,5 +26,5 @@ awk -v r="$ratio" -v top="$top" -v x1="$x1" -v x2="$x2" -v rad="$radius" -v s="$
     int(top*k + 0.5), int(rad*k + 0.5), int((x1+x2)/2*k + 0.5), int((x2-x1)*k + 0.5)
 }' > "$HERE/display.json"
 
-adb push "$HERE/display.json" "$R/statusbar/display.json" >/dev/null
+adb push "$HERE/display.json" "$R/shell/display.json" >/dev/null
 echo "display.json: $(cat "$HERE/display.json" | tr '\n' ' ')"

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Полный прогон теста power-меню (powermenu на quickshell): деплой композитора и powermenu →
-# перезапуск Hyprland → запуск powermenu.sh → разбор логов (dmabuf-биндинг композитора,
+# перезапуск Hyprland → shell.sh powermenu → разбор логов (dmabuf-биндинг композитора,
 # мап layer-поверхности, ошибки клиента).
 #   sh scripts/powermenu-test.sh                # полный прогон
 #   (GPU-путь: стоковый wayland-egl QPA через ws-egl шим)
@@ -26,10 +26,10 @@ adb get-state >/dev/null 2>&1 || { echo "!!! устройство не подк�
 say() { printf '\n==> %s\n' "$*"; }
 
 if [ "$DEPLOY" = 1 ]; then
-  say "deploy: композитор (внимание: стирает $R/powermenu и $R/qt — меню деплоится следом)"
+  say "deploy: композитор (внимание: стирает $R/shell и $R/qt — оболочка деплоится следом)"
   sh "$HERE/scripts/deploy.sh" | tail -2
-  say "deploy: powermenu"
-  sh "$HERE/powermenu/deploy.sh" | tail -1
+  say "deploy: shell"
+  sh "$HERE/shell/deploy.sh" | tail -1
 fi
 
 say "restart: Hyprland (старый инстанс → Android → снова захват; включена запись кадров панели — scripts/panel-record.sh)"
@@ -45,11 +45,10 @@ adb shell "su -c 'tail -c 300000 $R/hyprland.log'" > "$LOGS/powermenu-test-hyprl
 say "композитор: dmabuf"
 grep -a -i "dmabuf\|DMA-BUF\|GPU Supports Format\|half float" "$LOGS/powermenu-test-hyprland.log" | head -12 || echo "  (строк не найдено)"
 
-say "меню: запуск"
-adb shell "su -c 'rm -f $R/powermenu/powermenu.log'"
-adb shell "su -c 'sh $R/powermenu/powermenu.sh'"
+say "меню: powermenu"
+adb shell "su -c 'sh $R/shell/shell.sh powermenu'"
 sleep 8
-adb shell "su -c 'cat $R/powermenu/powermenu.log'" > "$LOGS/powermenu-test-client.log" 2>/dev/null
+adb shell "su -c 'cat $R/shell/shell.log'" > "$LOGS/powermenu-test-client.log" 2>/dev/null
 echo "--- powermenu.log ---"
 cat "$LOGS/powermenu-test-client.log" || echo "  (пусто)"
 

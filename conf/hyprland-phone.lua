@@ -18,13 +18,13 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("hyprpaper")
 end)
 
--- Статусбар (quickshell, постоянный инстанс): часы слева, сеть/wifi/аккумулятор справа.
+-- Оболочка (quickshell, один процесс): статусбар и power-меню — два layer-shell.
 hl.on("hyprland.start", function()
-    hl.exec_cmd("sh /data/local/tmp/hypr/statusbar/statusbar.sh")
+    hl.exec_cmd("sh /data/local/tmp/hypr/shell/shell.sh")
 end)
 
--- Удержание питания → power-меню сессии (powermenu на quickshell). Короткое нажатие пока ничего не делает.
-hl.bind("XF86PowerOff", hl.dsp.exec_cmd("/data/local/tmp/hypr/powermenu/powermenu.sh"), { long_press = true, locked = true })
+-- Удержание питания → показать power-меню (если уже открыто — ничего). Короткое нажатие пока ничего не делает.
+hl.bind("XF86PowerOff", hl.dsp.exec_cmd("/data/local/tmp/hypr/shell/shell.sh powermenu"), { long_press = true, locked = true })
 
 hl.config({
     debug = {
@@ -61,8 +61,8 @@ hl.config({
     },
 })
 
--- powermenu — layer-shell (overlay): рамки/скругления композитора на нём не рисуются,
--- window-правило как у xdg-окон не нужно (см. powermenu/shell.qml).
+-- Бар и power-меню — layer-shell: рамки/скругления композитора на них не рисуются,
+-- window-правило как у xdg-окон не нужно (см. shell/shell.qml).
 hl.window_rule({
     name        = "hypr-vsync-noframe",
     match       = { class = "^hypr-vsync$" },

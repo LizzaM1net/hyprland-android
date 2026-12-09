@@ -27,21 +27,21 @@ mkdir -p "$OUT"
 
 adb shell "su -c 'rm -f $REC.stripes $REC.[0-9]*.raw $REC.arm'" 2>/dev/null
 if [ "$START" = 1 ]; then
-  # powermenu.sh — toggle: закрывает живой экземпляр через IPC quickshell
-  adb shell "su -c 'sh $R/powermenu/powermenu.sh'" >/dev/null 2>&1 || true
+  # меню — слой той же оболочки; dismiss прячет, powermenu открывает
+  adb shell "su -c 'sh $R/shell/shell.sh dismiss'" >/dev/null 2>&1 || true
   sleep 0.5
 fi
 # взводим запись и открываем меню (quickshell не знает про запись — армим снаружи)
 adb shell "su -c 'touch $REC.arm'"
 if [ "$START" = 1 ]; then
-  adb shell "su -c 'rm -f $R/powermenu/powermenu.log; sh $R/powermenu/powermenu.sh'"
+  adb shell "su -c 'sh $R/shell/shell.sh powermenu'"
 fi
 for i in $(seq 1 $((WAIT * 4))); do
   if adb shell "su -c 'ls $REC.stripes 2>/dev/null'" 2>/dev/null | grep -q stripes; then break; fi
   sleep 0.5
 done
 adb shell "su -c 'cat $REC.stripes'" > "$OUT/panel.stripes" 2>/dev/null
-adb shell "su -c 'cat $R/powermenu/powermenu.log'" > "$OUT/panel-menu.log" 2>/dev/null
+adb shell "su -c 'cat $R/shell/shell.log'" > "$OUT/panel-menu.log" 2>/dev/null
 [ -s "$OUT/panel.stripes" ] || { echo "!!! запись не получена: Hyprland запущен без AQ_PANEL_RECORD? (scripts/powermenu-test.sh --no-deploy)"; exit 1; }
 python3 "$HERE/scripts/panel-record.py" "$OUT/panel.stripes" --png "$OUT/panel-last.png"
 FULLS="$(adb shell "su -c 'ls $REC.[0-9]*.raw 2>/dev/null'" 2>/dev/null | tr -d '\r')"
@@ -54,5 +54,5 @@ for f in $FULLS; do
   adb shell "su -c 'cat $f'" > "$OUT/panel-full.$n.raw" 2>/dev/null && NF=$((NF + 1))
 done
 [ "$NF" -gt 0 ] && echo "полные кадры: $OUT/panel-full.<N>.raw ($NF шт.)"
-echo "--- powermenu.log ---"
+echo "--- shell.log ---"
 tail -n 14 "$OUT/panel-menu.log"
