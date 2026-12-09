@@ -94,6 +94,17 @@ printf '%s\n' -1000 > /proc/self/oom_score_adj 2>/dev/null
 input keyevent KEYCODE_WAKEUP
 stop_stack
 cd "$R" || exit 1
+# Мёртвые каталоги инстансов (сокет на месте, процесс нет). Клиент, взявший первый
+# hyprland.lock, ходит в никуда — power-меню открывается, dispatch падает.
+for d in "$XDG_RUNTIME_DIR/hypr"/*/; do
+  [ -d "$d" ] || continue
+  lpid=
+  [ -f "${d}hyprland.lock" ] && lpid=$(sed -n '1p' "${d}hyprland.lock" | tr -cd '0-9')
+  if [ -n "$lpid" ] && [ "$(cat /proc/$lpid/comm 2>/dev/null)" = "Hyprland" ]; then
+    continue
+  fi
+  rm -rf "$d"
+done
 echo "=== $(date) starting Hyprland ===" >> "$LOG"
 [ -x "$R/bin/keywatch" ] && "$R/bin/keywatch" /dev/input/event0 start-hyprland "${HYPR_EXIT_HOLD_MS:-5000}" >> "$LOG" 2>&1 &
 [ -n "$HYPR_TIMEOUT" ] && ( sleep "$HYPR_TIMEOUT"; echo "=== $(date) HYPR_TIMEOUT=$HYPR_TIMEOUT: terminating ===" >> "$LOG"; pkill -TERM -x start-hyprland; pkill -TERM -x Hyprland ) &

@@ -15,9 +15,23 @@ export WAYLAND_DISPLAY=wayland-1
 export LD_LIBRARY_PATH="$R/lib/wsegl:$R/lib"
 export HYBRIS_EGLPLATFORM_DIR="$R/lib/wsegl"
 export HYPR_WS_LOG="${HYPR_WS_LOG:-0}"
-for d in "$R/run/hypr"/*/; do
-  [ -f "${d}hyprland.lock" ] && export HYPRLAND_INSTANCE_SIGNATURE="$(basename "$d")" && break
-done
+# Живой инстанс, не первый hyprland.lock: старые каталоги после рестарта держат мёртвый сокет.
+sig=
+pid=$(pgrep -x Hyprland 2>/dev/null | head -n 1)
+if [ -n "$pid" ]; then
+  sig=$(readlink /proc/$pid/fd/* 2>/dev/null | sed -n 's|.*/hypr/\([^/]*\)/hyprland\.log$|\1|p' | head -n 1)
+fi
+if [ -z "$sig" ]; then
+  for d in "$R/run/hypr"/*/; do
+    [ -f "${d}hyprland.lock" ] || continue
+    lpid=$(sed -n '1p' "${d}hyprland.lock" | tr -cd '0-9')
+    [ -n "$lpid" ] || continue
+    [ "$(cat /proc/$lpid/comm 2>/dev/null)" = "Hyprland" ] || continue
+    sig=$(basename "$d")
+    break
+  done
+fi
+[ -n "$sig" ] && export HYPRLAND_INSTANCE_SIGNATURE="$sig"
 export QT_PLUGIN_PATH="$R/plugins"
 export QT_QPA_PLATFORM_PLUGIN_PATH="$R/plugins/platforms"
 export QT_QPA_FONTDIR="$QS/fonts"
