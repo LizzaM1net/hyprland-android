@@ -1,0 +1,45 @@
+# Wayland EGL platform for the phone. There is no Arch package for this:
+# it is the ws-egl tree in this repository.
+pkgname=ws-egl
+pkgver=1.0.0
+pkgrel=4
+pkgdesc='Wayland EGL platform on the vendor EGL, AHardwareBuffer to dmabuf; glvnd vendor for glibc hosts'
+arch=(x86_64 aarch64)
+url='https://github.com/libhybris/libhybris'
+license=(Apache-2.0 LGPL-2.1-only)
+depends=(glibc
+         libglvnd
+         wayland
+         libhybris)
+makedepends=(cmake
+             ninja
+             python
+             wayland-protocols)
+source=()
+sha256sums=()
+
+build() {
+	local src="/work/ws-egl"
+	[[ -f "$src/CMakeLists.txt" ]] || src="$startdir/../../ws-egl"
+	cmake -S "$src" -B build -G Ninja \
+		-D CMAKE_BUILD_TYPE=Release \
+		-D CMAKE_INSTALL_PREFIX=/usr \
+		-D HYPR_PREFIX=/usr \
+		-D WAYLAND_SCANNER=/usr/bin/wayland-scanner \
+		-D WP_SRC=/usr/share/wayland-protocols \
+		-D WS_EGL_PKGLIBDIR=/usr/lib/wsegl \
+		-D WS_EGL_PROBES=OFF \
+		-D WS_EGL_HYBRIS=ON \
+		-D WS_EGL_GLVND=ON
+	cmake --build build
+}
+
+package() {
+	install -Dm755 build/libEGLws.so "$pkgdir/usr/lib/libEGLws.so"
+	install -Dm755 build/eglplatform_wayland.so "$pkgdir/usr/lib/wsegl/eglplatform_wayland.so"
+	ln -s ../libEGLws.so "$pkgdir/usr/lib/wsegl/libEGLws.so"
+	# null ws: passthrough EGL_DEFAULT_DISPLAY — композитор (HYBRIS_EGLPLATFORM=null)
+	install -Dm755 build/eglplatform_null.so "$pkgdir/usr/lib/wsegl/eglplatform_null.so"
+	# glvnd EGL vendor ICD: libEGLws.so экспортирует __egl_Main (WANT_GLVND)
+	install -Dm644 "$startdir/10_hypr.json" "$pkgdir/usr/share/glvnd/egl_vendor.d/10_hypr.json"
+}

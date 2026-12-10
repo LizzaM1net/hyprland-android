@@ -12,9 +12,22 @@
 cmake_minimum_required(VERSION 3.22)
 project(ws-egl LANGUAGES C CXX)
 
-set(HYPR_PREFIX   "${CMAKE_CURRENT_SOURCE_DIR}/../out/root/data/local/tmp/hypr")
-set(WAYLAND_SCANNER "${CMAKE_CURRENT_SOURCE_DIR}/../out/host/bin/wayland-scanner")
-set(WP_SRC        "${CMAKE_CURRENT_SOURCE_DIR}/../src/wayland-protocols")
+set(HYPR_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/../out/root/data/local/tmp/hypr" CACHE PATH
+    "Prefix that holds wayland and the rest of the stack")
+set(WAYLAND_SCANNER "${CMAKE_CURRENT_SOURCE_DIR}/../out/host/bin/wayland-scanner" CACHE FILEPATH
+    "wayland-scanner executable")
+set(WP_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../src/wayland-protocols" CACHE PATH
+    "wayland-protocols XML tree")
+set(WS_EGL_PKGLIBDIR "/data/local/tmp/hypr/lib" CACHE STRING
+    "Default directory of eglplatform_wayland.so")
+option(WS_EGL_PROBES "Build the on-device probe tools" ON)
+# glibc userspace: vendor libEGL.so is a bionic library. libhybris provides
+# android_dlopen. The bionic build leaves this off and keeps plain dlopen.
+option(WS_EGL_HYBRIS "Load vendor EGL through libhybris" OFF)
+# glibc hosts: make libEGLws.so a glvnd EGL vendor ICD (__egl_Main + dispatch
+# stubs, upstream hybris/egl/glvnd). Apps link glvnd libEGL.so.1, which routes
+# into the wrapper. The bionic build stays a plain -lEGLws library.
+option(WS_EGL_GLVND "Build as a glvnd EGL vendor" OFF)
 set(UP            "${CMAKE_CURRENT_SOURCE_DIR}/upstream")
 set(HYPR          "${CMAKE_CURRENT_SOURCE_DIR}/hypr")
 
@@ -62,6 +75,9 @@ set(COMPILE_DEFS
     HYBRIS_NO_SERVER_SIDE_BUFFERS # только client-буферы (без android_wlegl-сервера)
     DEBUG                         # активирует HYBRIS_LOG_/TRACE (вывод гейтится env HYPR_WS_LOG)
     HYBRIS_LOG_LEVEL_DEFAULT=1)
+if(WS_EGL_HYBRIS)
+    list(APPEND COMPILE_DEFS WS_EGL_HYBRIS)
+endif()
 
 # --- библиотека логирования+loader (без состояния — компилируется в обе цели) --
 set(COMMON_SOURCES
@@ -92,6 +108,72 @@ target_link_libraries(eglplatform_wayland PRIVATE
     nativewindow)
 target_link_options(eglplatform_wayland PRIVATE "-Wl,--no-as-needed")
 
+# --- glvnd vendor glue (WS_EGL_GLVND) ------------------------------------------
+# __egl_Main (eglglvnd.cpp) + dispatch-стабы (egldispatchstubs.c + generated):
+# glvnd грузит libEGLws.so как вендорный ICD (см. 10_hypr.json). Стабы и glue
+# прячем (-fvisibility=hidden) — наружу торчит только __egl_Main, экспорты
+# обёртки (egl*, hybris_egl_*, DT_NEEDED ws-модуля) остаются видимыми.
+set(GLVND_SOURCES "")
+if(WS_EGL_GLVND)
+    find_program(PYTHON3 python3 REQUIRED)
+    set(GLVND_DIR "${UP}/egl/glvnd")
+    set(GLVND_STUB_H "${CMAKE_CURRENT_BINARY_DIR}/g_egldispatchstubs.h")
+    set(GLVND_STUB_C "${CMAKE_CURRENT_BINARY_DIR}/g_egldispatchstubs.c")
+    add_custom_command(OUTPUT "${GLVND_STUB_H}"
+        COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/glvnd-gen.sh" header "${GLVND_STUB_H}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/glvnd-gen.sh"
+                "${GLVND_DIR}/generate/gen_egl_dispatch.py"
+                "${GLVND_DIR}/generate/genCommon.py"
+                "${GLVND_DIR}/generate/eglFunctionList.py"
+                "${GLVND_DIR}/generate/static_data.py"
+                "${GLVND_DIR}/generate/egl.xml"
+                "${GLVND_DIR}/generate/egl_other.xml"
+                "${GLVND_DIR}/generate/egl_hybris.xml"
+        VERBATIM)
+    add_custom_command(OUTPUT "${GLVND_STUB_C}"
+        COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/glvnd-gen.sh" source "${GLVND_STUB_C}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/glvnd-gen.sh"
+                "${GLVND_DIR}/generate/gen_egl_dispatch.py"
+                "${GLVND_DIR}/generate/genCommon.py"
+                "${GLVND_DIR}/generate/eglFunctionList.py"
+                "${GLVND_DIR}/generate/static_data.py"
+                "${GLVND_DIR}/generate/egl.xml"
+                "${GLVND_DIR}/generate/egl_other.xml"
+                "${GLVND_DIR}/generate/egl_hybris.xml"
+        VERBATIM)
+    list(APPEND GLVND_SOURCES
+        "${GLVND_DIR}/eglglvnd.cpp"
+        "${GLVND_DIR}/egldispatchstubs.c"
+        "${GLVND_STUB_H}"   # в sources — только ради dependency-edge: стабы включают его
+        "${GLVND_STUB_C}")
+    set_property(SOURCE ${GLVND_SOURCES} PROPERTY COMPILE_OPTIONS "-fvisibility=hidden")
+
+    # null ws-модуль: passthrough EGL_DEFAULT_DISPLAY (eglGetDisplay без платформы
+    # → DEFAULT_EGL_PLATFORM). Композитор через него получает вендорный дисплей
+    # напрямую (HYBRIS_EGLPLATFORM=null), клиенты продолжают идти через wayland:
+    # Qt/wayland-egl запрашивает EGL_PLATFORM_WAYLAND явно, env-дефолт не участвует.
+    add_library(eglplatform_null SHARED
+        "${UP}/egl/platforms/null/eglplatform_null.c"
+        "${UP}/egl/platforms/common/eglplatformcommon.cpp"
+        "${UP}/platforms/common/windowbuffer.cpp"
+        "${UP}/platforms/common/nativewindowbase.cpp"
+        "${UP}/platforms/common/platformcommon.cpp"
+        "${UP}/common/native_handle.c"
+        "${HYPR}/gralloc_ahb.cpp"
+        ${COMMON_SOURCES})
+    set_target_properties(eglplatform_null PROPERTIES
+        C_STANDARD 11 CXX_STANDARD 17
+        PREFIX "" OUTPUT_NAME "eglplatform_null" SUFFIX ".so")
+    target_include_directories(eglplatform_null PRIVATE ${INC_DIRS})
+    target_compile_definitions(eglplatform_null PRIVATE ${COMPILE_DEFS})
+    target_link_libraries(eglplatform_null PRIVATE nativewindow)
+    target_link_options(eglplatform_null PRIVATE "-Wl,--no-as-needed")
+    if(WS_EGL_HYBRIS)
+        target_link_libraries(eglplatform_null PRIVATE hybris-common)
+    endif()
+endif()
+
+if(WS_EGL_PROBES)
 # --- wsegl-probe: минимальный wayland-egl клиент для проверки шима на устройстве
 add_executable(wsegl-probe
     test/wsegl-probe.cpp
@@ -150,6 +232,7 @@ target_link_libraries(ahb-formats PRIVATE
     android
     "${HYPR_PREFIX}/lib/libdrm.so"
     dl)
+endif()
 
 # --- libEGLws.so (EGL-обёртка) -------------------------------------------------
 # Имя НЕ libEGL.so: системный libGLESv3.so имеет DT_NEEDED libEGL.so (фреймворк),
@@ -159,14 +242,29 @@ add_library(EGLws SHARED
     "${UP}/egl/egl.c"
     "${UP}/egl/helper.cpp"
     "${UP}/egl/ws.c"
-    ${COMMON_SOURCES})
+    ${COMMON_SOURCES}
+    ${GLVND_SOURCES})
 set_target_properties(EGLws PROPERTIES
     C_STANDARD 11 CXX_STANDARD 17
     PREFIX "lib" OUTPUT_NAME "EGLws" SUFFIX ".so")
 target_include_directories(EGLws PRIVATE ${INC_DIRS})
 target_compile_definitions(EGLws PRIVATE
     ${COMPILE_DEFS} WANT_WAYLAND
-    PKGLIBDIR="/data/local/tmp/hypr/lib")  # ws.c: дефолт-путь модуля НА УСТРОЙСТВЕ (env HYBRIS_EGLPLATFORM_DIR перекрывает)
+    PKGLIBDIR="${WS_EGL_PKGLIBDIR}")  # ws.c: дефолт-путь модуля (env HYBRIS_EGLPLATFORM_DIR перекрывает)
+if(WS_EGL_GLVND)
+    # WANT_GLVND: egl.c отдаёт __eglHybrisGetPlatformDisplayCommon (его зовёт eglglvnd.cpp)
+    target_compile_definitions(EGLws PRIVATE WANT_GLVND)
+    target_include_directories(EGLws PRIVATE "${UP}/egl/glvnd" "${CMAKE_CURRENT_BINARY_DIR}")
+    # -Bsymbolic: экспорты обёртки должны резолвиться в себя, а не перехватываться
+    # glvnd libEGL.so.1 (она раньше в глобальном скоупе). Иначе bare-вызовы
+    # eglGetProcAddress/eglQueryString из eglglvnd.cpp уходят в glvnd, который
+    # реентерит свой pthread_once загрузки вендоров → самодедлок главного потока.
+    target_link_options(EGLws PRIVATE "-Wl,-Bsymbolic")
+endif()
 target_link_options(EGLws PRIVATE "-Wl,--no-as-needed")
 # Вендорский EGL НЕ линкуем — android_dlopen("libEGL.so") внутри шима
 # находит системный (фреймворк-лоадер → /vendor egl) сам.
+if(WS_EGL_HYBRIS)
+    target_link_libraries(eglplatform_wayland PRIVATE hybris-common)
+    target_link_libraries(EGLws PRIVATE hybris-common)
+endif()
