@@ -120,7 +120,7 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             text: Qt.formatDateTime(clock.date, "HH:mm")
             font.pixelSize: 15
-            font.family: "Roboto"
+            font.family: "Noto Sans"
             color: "#ECEFF4"
             font.weight: Font.Medium
         }
