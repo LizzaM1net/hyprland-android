@@ -1,0 +1,80 @@
+# libinput over the stock Arch one. The Android aquamarine backend feeds
+# /dev/input/event* straight into the path backend, but stock libinput still
+# fabricates a udev_device internally and refuses it ("udev device never
+# initialized"): there is no udev daemon in the chroot to mark devices
+# initialized or fill ID_INPUT_*. -Dandroid=true drops the udev backend, and
+# the mini-libudev shim (scripts/stubs, sysfs-only, no daemon) is compiled in
+# statically with hidden visibility — udev_* symbols stay local, so the
+# system libudev.so.1 of other processes is never shadowed.
+pkgname=libinput
+pkgver=1.32.0
+pkgrel=3
+pkgdesc='Input event library; Android path backend, static mini-libudev, no udev daemon'
+arch=(aarch64)
+url='https://gitlab.freedesktop.org/libinput/libinput'
+license=(MIT)
+depends=(glibc
+         libevdev)
+makedepends=(meson
+             ninja)
+provides=(libinput=$pkgver)
+source=()
+sha256sums=()
+
+build() {
+	local src="/work/src/libinput"
+	[[ -d "$src" ]] || src="$startdir/../../src/libinput"
+	local shim="/work/scripts/stubs/libudev"
+	[[ -f "$shim/libudev.c" ]] || shim="$startdir/../../scripts/stubs/libudev"
+
+	# libudev.pc pointing at the static shim; hidden visibility keeps udev_*
+	# out of libinput.so's dynamic symbol table
+	mkdir -p "$srcdir/shim/lib/pkgconfig" "$srcdir/shim/include"
+	cc -O2 -fPIC -fvisibility=hidden -I"$shim" \
+		-c "$shim/libudev.c" -o "$srcdir/shim/libudev.o"
+	ar rcs "$srcdir/shim/lib/libudev.a" "$srcdir/shim/libudev.o"
+	# анкер: тянуть реальный libudev.so.1 в DT_NEEDED — раскладка адресного
+	# пространства процесса как у стоковой сборки (вендорский GL чувствителен).
+	# --start-group: архив и анкер резолвятся итеративно, шим обгоняет -ludev
+	# (иначе мезон/ld отдают все udev_* реальному libudev и бэкенд слепнет).
+	cat > "$srcdir/shim/anchor.c" <<'EOF'
+struct udev;
+extern void *udev_enumerate_new(struct udev *);
+/* weak: meson дублирует pc-Libs в линк-строке — повторное определение
+ * weak-символа ошибкой не является */
+__attribute__((weak)) void *hypr_libudev_anchor(void) { return (void *)udev_enumerate_new; }
+EOF
+	cc -O2 -fPIC -fvisibility=hidden -c "$srcdir/shim/anchor.c" -o "$srcdir/shim/lib/anchor.o"
+	cp "$shim/libudev.h" "$srcdir/shim/include/"
+	cat > "$srcdir/shim/lib/pkgconfig/libudev.pc" <<EOF
+Name: libudev
+Description: mini-libudev (sysfs only, no udevd), static; real libudev.so.1 kept mapped for layout parity with stock
+Version: 252
+Cflags: -I$srcdir/shim/include
+Libs: -Wl,--start-group -L$srcdir/shim/lib -l:libudev.a $srcdir/shim/lib/anchor.o -l:libudev.so.1 -Wl,--end-group
+EOF
+
+	export PKG_CONFIG_PATH="$srcdir/shim/lib/pkgconfig"
+	meson setup build "$src" \
+		--prefix=/usr \
+		--buildtype=release \
+		-D android=true \
+		-D libwacom=false \
+		-D mtdev=false \
+		-D tests=false \
+		-D install-tests=false \
+		-D documentation=false \
+		-D debug-gui=false \
+		-D coverity=false \
+		-D lua-plugins=disabled \
+		-D internal-event-debugging=false
+	meson compile -C build
+}
+
+package() {
+	local src="/work/src/libinput"
+	[[ -d "$src" ]] || src="$startdir/../../src/libinput"
+	DESTDIR="$pkgdir" meson install -C build
+	install -Dm644 "$src"/COPYING \
+		"$pkgdir/usr/share/licenses/libinput/COPYING"
+}

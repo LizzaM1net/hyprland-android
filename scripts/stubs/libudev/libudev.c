@@ -104,13 +104,14 @@ static char* syspath_from_link(const char* link) {
         if (top < 128)
             parts[top++] = tok;
     }
-    free(tmp);
     out[0] = '\0';
     strcat(out, "/sys");
     for (int i = 0; i < top; i++) {
         strncat(out, "/", sizeof(out) - strlen(out) - 1);
         strncat(out, parts[i], sizeof(out) - strlen(out) - 1);
     }
+    /* parts[] указывают внутрь tmp — освобождать только после сборки out */
+    free(tmp);
     char* real = realpath(out, NULL);
     return real ? real : xstrdup(out);
 }

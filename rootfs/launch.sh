@@ -85,11 +85,24 @@ EOF2
 # Окружение сессии — одно на всех: /etc/profile.d/hypr-session.sh внутри chroot.
 # Его же подхватывают login-шеллы (chroot ... /bin/bash -l).
 
-# Мёртвые инстансы quickshell (сокет на месте, процесс нет): копятся через
-# сессии и сводят discovery `qs list`/`ipc call` с ума — живой инстанс
-# тонет в мусоре. Сессия стартует, когда прежний композитор уже мёртв,
-# так что можно снести весь runtime-каталог.
+# Мёртвые каталоги инстансов (сокет на месте, процесс нет): hyprctl без -i
+# ходит в первый попавшийся и ломается. Живой каталог (первая строка лока —
+# pid, comm = Hyprland) не трогаем. Внутри nsprivate /proc смонтирован.
+for d in "$R/run/hypr"/*/; do
+  [ -d "$d" ] || continue
+  lpid=$(head -1 "${d}hyprland.lock" 2>/dev/null | tr -cd '0-9')
+  if [ -n "$lpid" ] && [ "$(cat "/proc/$lpid/comm" 2>/dev/null)" = "Hyprland" ]; then
+    continue
+  fi
+  rm -rf "$d"
+done
+
+# Мёртвые инстансы quickshell: копятся через сессии и сводят discovery
+# `qs list`/`ipc call` с ума. Сессия стартует, когда прежний композитор
+# уже мёртв, так что можно снести весь runtime-каталог.
 rm -rf "$R/run/quickshell"
+
+# Мёртвые инстансы quickshell (сокет на месте, процесс нет): копятся через
 
 if [ -x /data/local/tmp/glibc-bin/keywatch ]; then
 	# terminate the watchdog, not Hyprland: its SIGTERM handler stops Hyprland cleanly
