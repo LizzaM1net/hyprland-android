@@ -8,7 +8,11 @@
 #   shell.sh dismiss|exit|reboot|powerOff
 QS=/usr/share/hypr/shell
 
+# Скрипт зовут из любой среды (adb chroot-шелл с Android-PATH в том числе),
+# поэтому PATH и дисплей задаём сами; сессия даёт то же самое через profile.d.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH
 export XDG_RUNTIME_DIR=/run
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
 export HOME=/root
 export XDG_CACHE_HOME=/root/.cache
 export QT_FORCE_STDERR_LOGGING=1

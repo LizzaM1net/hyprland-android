@@ -82,31 +82,14 @@ EOF2
 [ -f "$R/root/.config/hypr/wallpaper.jpg" ] ||
 	cp /data/local/tmp/glibc-bin/wallpaper.jpg "$R/root/.config/hypr/wallpaper.jpg"
 
-P=/system/lib64:/vendor/lib64:/vendor/lib64/egl:/vendor/lib64/hw:/odm/lib64
-P="$P:/apex/com.android.runtime/lib64/bionic:/apex/com.android.runtime/lib64"
-for d in /apex/com.android.*/lib64 /apex/com.google.*/lib64; do
-	case "$d" in
-	*@*) ;;
-	*) P="$P:$d" ;;
-	esac
-done
+# Окружение сессии — одно на всех: /etc/profile.d/hypr-session.sh внутри chroot.
+# Его же подхватывают login-шеллы (chroot ... /bin/bash -l).
 
-export HOME=/root
-export XDG_CONFIG_HOME=/root/.config
-export XDG_RUNTIME_DIR=/run
-# Android-PATH не годится: exec-once зовёт hyprpaper и shell.sh из rootfs.
-export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-export LD_LIBRARY_PATH=/usr/lib
-export HYBRIS_ANDROID_SDK_VERSION=29
-export HYBRIS_LD_LIBRARY_PATH="$P"
-export HYBRIS_LD_DEBUG=0
-# композитор: passthrough EGL_DEFAULT_DISPLAY (null ws). Клиентам не мешает —
-# Qt/wayland-egl просит EGL_PLATFORM_WAYLAND явно.
-export HYBRIS_EGLPLATFORM=null
-# GLES-lookup в egl.c делает dlopen этого пути; glvnd-стабы дали бы рекурсию
-# в GLdispatch. Несуществующий путь → падение в вендорный eglGetProcAddress (PowerVR).
-export HYBRIS_LIBGLESV2=/nonexistent-gles
-export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_hypr.json
+# Мёртвые инстансы quickshell (сокет на месте, процесс нет): копятся через
+# сессии и сводят discovery `qs list`/`ipc call` с ума — живой инстанс
+# тонет в мусоре. Сессия стартует, когда прежний композитор уже мёртв,
+# так что можно снести весь runtime-каталог.
+rm -rf "$R/run/quickshell"
 
 if [ -x /data/local/tmp/glibc-bin/keywatch ]; then
 	# terminate the watchdog, not Hyprland: its SIGTERM handler stops Hyprland cleanly
@@ -116,5 +99,6 @@ fi
 input keyevent KEYCODE_WAKEUP
 stop_stack
 echo "=== $(date) starting glibc Hyprland ===" >>"$LOG"
-chroot "$R" /usr/bin/start-hyprland --no-nixgl --path /usr/bin/Hyprland -- --i-am-really-stupid >>"$LOG" 2>&1
+# окружение сессии берём изнутри chroot — не дублируем его на Android-стороне
+chroot "$R" /bin/sh -c '. /etc/profile.d/hypr-session.sh; exec /usr/bin/start-hyprland --no-nixgl --path /usr/bin/Hyprland -- --i-am-really-stupid' >>"$LOG" 2>&1
 echo "=== $(date) start-hyprland exited $? ===" >>"$LOG"
