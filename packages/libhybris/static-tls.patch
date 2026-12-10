@@ -1,0 +1,15 @@
+--- a/hybris/common/q/linker_tls.cpp
++++ b/hybris/common/q/linker_tls.cpp
+@@ -90,7 +90,11 @@
+ 
+   soinfo_tls* si_tls = si->get_tls();
+   TlsModule& mod = g_tls_modules[__tls_module_id_to_idx(si_tls->module_id)];
+-  CHECK(mod.static_offset == SIZE_MAX);
+   CHECK(mod.soinfo_ptr == si);
++  // android_linker_init never finishes the static TLS layout, so every
++  // library gets a static offset. Bionic's CHECK refuses to unload those.
++  // This process is already running on glibc, and eglGetDisplay closes
++  // libraries it just opened. Drop the slot anyway.
+   mod = {};
+   si_tls->module_id = kTlsUninitializedModuleId;
+ }

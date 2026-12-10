@@ -1,0 +1,13 @@
+LIBNATIVEWINDOW {
+  global:
+    AHardwareBuffer_allocate;
+    AHardwareBuffer_acquire;
+    AHardwareBuffer_release;
+    AHardwareBuffer_describe;
+    AHardwareBuffer_lock;
+    AHardwareBuffer_unlock;
+    AHardwareBuffer_isSupported;
+    AHardwareBuffer_getNativeHandle;
+  local:
+    *;
+};
