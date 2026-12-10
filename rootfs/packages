@@ -34,6 +34,7 @@ hyprland-protocols
 hyprcursor
 hyprgraphics
 hyprwire
+systemd
 glslang
 abseil-cpp
 re2

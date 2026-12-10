@@ -48,6 +48,7 @@ cleanup() {
 	pkill -KILL -x start-hyprland 2>/dev/null
 	pkill -KILL -x Hyprland 2>/dev/null
 	pkill -x keywatch 2>/dev/null
+	pkill -x systemd-udevd 2>/dev/null
 	start_stack
 }
 trap cleanup EXIT
@@ -112,6 +113,18 @@ fi
 input keyevent KEYCODE_WAKEUP
 stop_stack
 echo "=== $(date) starting glibc Hyprland ===" >>"$LOG"
+# udevd: настоящий udev-база — стоковый libinput принимает устройства только
+# инициализированными им (ID_INPUT_* / initialized). udevadm trigger/settle
+# в chroot отказываются работать ("Running in chroot"), поэтому uevent'ы
+# переигрываем записью прямо в sysfs, а готовность ждём по файлам базы.
+chroot "$R" /bin/sh -c '/usr/lib/systemd/systemd-udevd --daemon; sleep 1
+for f in /sys/class/input/*/uevent; do echo add > "$f" 2>/dev/null; done
+for dev in /sys/class/input/event*; do
+  mm=$(cat "$dev/dev" 2>/dev/null) || continue
+  set -- $mm
+  i=0
+  while [ ! -e "/run/udev/data/c$1:$2" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+done'
 # окружение сессии берём изнутри chroot — не дублируем его на Android-стороне
 chroot "$R" /bin/sh -c '. /etc/profile.d/hypr-session.sh; exec /usr/bin/start-hyprland --no-nixgl --path /usr/bin/Hyprland -- --i-am-really-stupid' >>"$LOG" 2>&1
 echo "=== $(date) start-hyprland exited $? ===" >>"$LOG"
