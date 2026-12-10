@@ -1,0 +1,12 @@
+diff --git a/src/wayland/buffer/dmabuf.cpp b/src/wayland/buffer/dmabuf.cpp
+--- a/src/wayland/buffer/dmabuf.cpp
++++ b/src/wayland/buffer/dmabuf.cpp
+@@ -11,7 +11,7 @@
+ #include <EGL/egl.h>
+ #include <EGL/eglext.h>
+ #include <EGL/eglplatform.h>
+-#include <GL/gl.h>
++#include <GLES2/gl2.h>
+ #include <fcntl.h>
+ #include <gbm.h>
+ #include <libdrm/drm_fourcc.h>

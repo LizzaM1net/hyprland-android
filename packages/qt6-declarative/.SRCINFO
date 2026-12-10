@@ -1,0 +1,28 @@
+pkgbase = qt6-declarative
+	pkgdesc = Classes for QML and JavaScript languages
+	pkgver = 6.12.1
+	pkgrel = 1
+	url = https://www.qt.io
+	arch = x86_64
+	groups = qt6
+	license = GPL-3.0-only
+	license = LGPL-3.0-only
+	license = LicenseRef-Qt-Commercial
+	license = Qt-GPL-exception-1.0
+	makedepends = cmake
+	makedepends = git
+	makedepends = ninja
+	makedepends = python
+	makedepends = qt6-languageserver
+	makedepends = qt6-shadertools
+	makedepends = qt6-svg
+	makedepends = vulkan-headers
+	depends = glibc
+	depends = libgcc
+	depends = libstdc++
+	depends = qt6-base
+	optdepends = qt6-svg: for QtQuickVectorImage and svgtoqml
+	source = git+https://code.qt.io/qt/qtdeclarative#tag=v6.12.1
+	sha256sums = 7860978f2fbd335c266188c5b55420f69bf6e59218d38d332549a5ee6a49edb8
+
+pkgname = qt6-declarative

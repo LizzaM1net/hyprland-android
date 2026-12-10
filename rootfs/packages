@@ -1,0 +1,45 @@
+# Passed to pacstrap as package names, one per line. base is the set Arch installs
+# for a new system (glibc, the dynamic linker, shell, pacman). The rest are the
+# libraries this tree can take unpatched. Names pacman does not know are skipped.
+base
+archlinuxarm-keyring
+expat
+pcre2
+libffi
+wayland
+wayland-protocols
+pixman
+libdrm
+libevdev
+libinput
+libdisplay-info
+libliftoff
+libxkbcommon
+xkeyboard-config
+glib2
+freetype2
+harfbuzz
+fontconfig
+fribidi
+cairo
+pango
+libpng
+libjpeg-turbo
+libwebp
+libzip
+lcms2
+hyprutils
+hyprlang
+hyprland-protocols
+hyprcursor
+hyprgraphics
+hyprwire
+glslang
+abseil-cpp
+re2
+muparser
+lua
+tomlplusplus
+glaze
+iniparser
+cli11
