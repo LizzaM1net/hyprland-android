@@ -74,7 +74,7 @@ wallpaper {
 }
 EOF2
 [ -f "$R/root/.config/hypr/wallpaper.jpg" ] ||
-	cp /data/local/tmp/hypr/share/hypr/wallpaper.jpg "$R/root/.config/hypr/wallpaper.jpg"
+	cp /data/local/tmp/glibc-bin/wallpaper.jpg "$R/root/.config/hypr/wallpaper.jpg"
 
 P=/system/lib64:/vendor/lib64:/vendor/lib64/egl:/vendor/lib64/hw:/odm/lib64
 P="$P:/apex/com.android.runtime/lib64/bionic:/apex/com.android.runtime/lib64"
@@ -102,8 +102,8 @@ export HYBRIS_EGLPLATFORM=null
 export HYBRIS_LIBGLESV2=/nonexistent-gles
 export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_hypr.json
 
-if [ -x /data/local/tmp/hypr/bin/keywatch ]; then
-	/data/local/tmp/hypr/bin/keywatch /dev/input/event0 Hyprland 5000 >>"$LOG" 2>&1 &
+if [ -x /data/local/tmp/glibc-bin/keywatch ]; then
+	/data/local/tmp/glibc-bin/keywatch /dev/input/event0 Hyprland 5000 >>"$LOG" 2>&1 &
 fi
 
 input keyevent KEYCODE_WAKEUP
