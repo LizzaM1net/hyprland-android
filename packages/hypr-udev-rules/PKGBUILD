@@ -1,0 +1,18 @@
+# udev-правило glibc-сессии: event-узлы остаются с андроидным AID_INPUT(1004)
+# и без runtime suspend — стоковые правила чманят их на группу chroot'а
+# (systemd sysusers создаёт input с динамическим gid) и включают
+# autosuspend, после чего Android теряет тач до ребута. Узлы лежат на
+# общем devtmpfs — права переживают выход из сессии.
+pkgname=hypr-udev-rules
+pkgver=1.0
+pkgrel=1
+pkgdesc='udev rule: input nodes keep AID_INPUT ownership, no runtime suspend'
+arch=(aarch64)
+license=(MIT)
+source=()
+sha256sums=()
+
+package() {
+	install -Dm644 "$startdir/99-android-input.rules" \
+		"$pkgdir/usr/lib/udev/rules.d/99-android-input.rules"
+}

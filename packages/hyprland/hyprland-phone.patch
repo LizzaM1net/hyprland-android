@@ -36,23 +36,6 @@ index ee86401..2cffa71 100644
  endif()
  
  pkg_check_modules(hyprland_protocols_dep REQUIRED hyprland-protocols>=0.8.0)
-@@ -617,8 +626,14 @@ protocolnew("${HYPRLAND_PROTOCOLS}/protocols" "hyprland-input-capture-v1"
- protocolwayland()
- 
- # tools
--add_subdirectory(hyprctl)
--add_subdirectory(start)
-+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
-+  # hyprctl тянет hyprwire + readline; start-hyprland (watchdog) нужен и на Android
-+  message(STATUS "Android: skipping hyprctl")
-+  add_subdirectory(start)
-+else()
-+  add_subdirectory(hyprctl)
-+  add_subdirectory(start)
-+endif()
- 
- if(NO_HYPRPM)
-   message(STATUS "hyprpm is disabled")
 diff --git a/scripts/generateShaderIncludes.sh b/scripts/generateShaderIncludes.sh
 index 688ab08..2336fd5 100755
 --- a/scripts/generateShaderIncludes.sh
@@ -250,50 +233,6 @@ index f41f5eb..456b876 100644
  }
  
  bool CPopup::inert() const {
-diff --git a/src/helpers/MiscFunctions.cpp b/src/helpers/MiscFunctions.cpp
-index 299d219..a51fd6f 100644
---- a/src/helpers/MiscFunctions.cpp
-+++ b/src/helpers/MiscFunctions.cpp
-@@ -11,6 +11,7 @@
- #include <filesystem>
- #include <sys/utsname.h>
- #include <sys/mman.h>
-+#include <unordered_map>
- #include <sys/stat.h>
- #include <fcntl.h>
- #include <iomanip>
-@@ -257,6 +258,31 @@ void throwError(const std::string& err) {
-     throw std::runtime_error(err);
- }
- 
-+#ifdef __ANDROID__
-+// bionic без POSIX shm_open/shm_unlink. Файлы нужны анонимные (name нигде не передаётся между процессами):
-+// memfd_create даёт то же самое — разделяемый в памяти файл с CLOEXEC. Повторное открытие O_RDONLY
-+// (allocateSHMFilePair) — через /proc/self/fd/N того же memfd.
-+static std::unordered_map<std::string, int> MEMFDS;
-+static int                                   hyprShmOpen(const char* name, int flags, mode_t) {
-+    if (flags & O_CREAT) {
-+        int fd = memfd_create(name + 1, MFD_CLOEXEC);
-+        if (fd >= 0)
-+            MEMFDS[name] = fd;
-+        return fd;
-+    }
-+    auto it = MEMFDS.find(name);
-+    if (it == MEMFDS.end())
-+        return -1;
-+    return open(std::format("/proc/self/fd/{}", it->second).c_str(), O_RDONLY | O_CLOEXEC);
-+}
-+static int hyprShmUnlink(const char* name) {
-+    MEMFDS.erase(name);
-+    return 0;
-+}
-+#define shm_open(name, flags, mode) hyprShmOpen(name, flags, mode)
-+#define shm_unlink(name) hyprShmUnlink(name)
-+#endif
-+
- std::pair<CFileDescriptor, std::string> openExclusiveShm() {
-     // Only absolute paths can be shared across different shm_open() calls
-     std::string name = std::format("/{}", g_pTokenManager->getRandomUUID());
 diff --git a/src/ipc/s1/S1.cpp b/src/ipc/s1/S1.cpp
 index 76f2e9b..9c4e7b5 100644
 --- a/src/ipc/s1/S1.cpp

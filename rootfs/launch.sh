@@ -7,6 +7,13 @@
 R=/data/local/tmp/rootfs
 LOG=/data/local/tmp/hyprland-glibc.log
 
+# защита от повторного запуска: живая сессия держит DRM master — второй
+# инстанс вечно ловит SETCRTC EPERM и замораживает картинку первого
+if pgrep -x Hyprland >/dev/null 2>&1 || pgrep -x start-hyprland >/dev/null 2>&1; then
+	echo "=== $(date) session already running, refusing to double-launch" >>/data/local/tmp/hyprland-glibc.log
+	exit 0
+fi
+
 svc_state() { getprop "init.svc.$1"; }
 
 stop_stack() {
@@ -66,6 +73,9 @@ mount --rbind /apex "$R/apex"
 if [ -d /odm ]; then
 	mount --rbind /odm "$R/odm"
 fi
+# POSIX shm_open (glibc) требует /dev/shm — на Android его не монтируют
+mkdir -p "$R/dev/shm"
+mount -t tmpfs tmpfs "$R/dev/shm"
 
 # glibc-сессия: свой конфиг (пути rootfs), не bionic-домашний.
 # hyprpaper: конфиг с chroot-путём + обои (файл берём из bionic-share, он там один).
@@ -103,8 +113,6 @@ done
 # уже мёртв, так что можно снести весь runtime-каталог.
 rm -rf "$R/run/quickshell"
 
-# Мёртвые инстансы quickshell (сокет на месте, процесс нет): копятся через
-
 if [ -x /data/local/tmp/glibc-bin/keywatch ]; then
 	# terminate the watchdog, not Hyprland: its SIGTERM handler stops Hyprland cleanly
 	/data/local/tmp/glibc-bin/keywatch /dev/input/event0 start-hyprland 5000 >>"$LOG" 2>&1 &
@@ -115,16 +123,13 @@ stop_stack
 echo "=== $(date) starting glibc Hyprland ===" >>"$LOG"
 # udevd: настоящий udev-база — стоковый libinput принимает устройства только
 # инициализированными им (ID_INPUT_* / initialized). udevadm trigger/settle
-# в chroot отказываются работать ("Running in chroot"), поэтому uevent'ы
-# переигрываем записью прямо в sysfs, а готовность ждём по файлам базы.
-chroot "$R" /bin/sh -c '/usr/lib/systemd/systemd-udevd --daemon; sleep 1
-for f in /sys/class/input/*/uevent; do echo add > "$f" 2>/dev/null; done
-for dev in /sys/class/input/event*; do
-  mm=$(cat "$dev/dev" 2>/dev/null) || continue
-  set -- $mm
-  i=0
-  while [ ! -e "/run/udev/data/c$1:$2" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
-done'
+# молча выходят в chroot (running_in_chroot() сверяет / с /proc/1/root),
+# но детект перекрывается переменной SYSTEMD_IN_CHROOT — говорим правду.
+chroot "$R" /bin/sh -c 'export SYSTEMD_IN_CHROOT=0
+/usr/lib/systemd/systemd-udevd --daemon
+sleep 1
+/usr/bin/udevadm trigger --action=add --subsystem-match=input
+/usr/bin/udevadm settle --timeout=15'
 # окружение сессии берём изнутри chroot — не дублируем его на Android-стороне
 chroot "$R" /bin/sh -c '. /etc/profile.d/hypr-session.sh; exec /usr/bin/start-hyprland --no-nixgl --path /usr/bin/Hyprland -- --i-am-really-stupid' >>"$LOG" 2>&1
 echo "=== $(date) start-hyprland exited $? ===" >>"$LOG"

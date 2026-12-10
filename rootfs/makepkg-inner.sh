@@ -95,7 +95,7 @@ run() {
   pacman -U --noconfirm "${pkgs[@]}" || exit 1
 }
 
-for p in libhybris ws-egl aquamarine hyprtoolkit hyprland-guiutils hyprpaper hyprland \
+for p in hypr-udev-rules libhybris ws-egl aquamarine hyprtoolkit hyprland-guiutils hyprpaper hyprland \
          qt6-base qt6-shadertools qt6-declarative quickshell; do
   run "$p"
 done
