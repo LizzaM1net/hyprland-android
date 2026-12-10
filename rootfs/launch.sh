@@ -1,6 +1,8 @@
 #!/system/bin/sh
 # Private mount namespace only. Stops surfaceflinger, runs the glibc
-# Hyprland from /data/local/tmp/rootfs, and brings Android back on exit.
+# Hyprland from /data/local/tmp/rootfs through start-hyprland (watchdog:
+# crash -> restart in safe mode; without it Hyprland warns about a direct
+# launch), and brings Android back on exit.
 # Hold volume-down for 5s to leave.
 R=/data/local/tmp/rootfs
 LOG=/data/local/tmp/hyprland-glibc.log
@@ -34,12 +36,16 @@ start_stack() {
 }
 
 cleanup() {
+	# watchdog first: SIGKILLing Hyprland without its «end» would make
+	# start-hyprland raise it again
+	pkill -TERM -x start-hyprland 2>/dev/null
 	pkill -TERM -x Hyprland 2>/dev/null
 	i=0
-	while pgrep -x Hyprland >/dev/null && [ "$i" -lt 30 ]; do
+	while { pgrep -x start-hyprland >/dev/null || pgrep -x Hyprland >/dev/null; } && [ "$i" -lt 30 ]; do
 		sleep 0.1
 		i=$((i + 1))
 	done
+	pkill -KILL -x start-hyprland 2>/dev/null
 	pkill -KILL -x Hyprland 2>/dev/null
 	pkill -x keywatch 2>/dev/null
 	start_stack
@@ -103,11 +109,12 @@ export HYBRIS_LIBGLESV2=/nonexistent-gles
 export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_hypr.json
 
 if [ -x /data/local/tmp/glibc-bin/keywatch ]; then
-	/data/local/tmp/glibc-bin/keywatch /dev/input/event0 Hyprland 5000 >>"$LOG" 2>&1 &
+	# terminate the watchdog, not Hyprland: its SIGTERM handler stops Hyprland cleanly
+	/data/local/tmp/glibc-bin/keywatch /dev/input/event0 start-hyprland 5000 >>"$LOG" 2>&1 &
 fi
 
 input keyevent KEYCODE_WAKEUP
 stop_stack
 echo "=== $(date) starting glibc Hyprland ===" >>"$LOG"
-chroot "$R" /usr/bin/Hyprland --i-am-really-stupid >>"$LOG" 2>&1
-echo "=== $(date) Hyprland exited $? ===" >>"$LOG"
+chroot "$R" /usr/bin/start-hyprland --no-nixgl --path /usr/bin/Hyprland -- --i-am-really-stupid >>"$LOG" 2>&1
+echo "=== $(date) start-hyprland exited $? ===" >>"$LOG"
