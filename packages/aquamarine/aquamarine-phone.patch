@@ -2,7 +2,7 @@ diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 8558e2e..c4051c2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -22,21 +22,24 @@ find_package(PkgConfig REQUIRED)
+@@ -22,21 +22,24 @@
  find_package(OpenGL REQUIRED COMPONENTS "GLES3")
  find_package(Threads REQUIRED)
  find_package(hyprwayland-scanner 0.4.0 REQUIRED)
@@ -22,7 +22,7 @@ index 8558e2e..c4051c2 100644
 -  libdisplay-info
 -  hwdata)
 +
-+option(AQUAMARINE_ANDROID "Android (bionic): KMS + libinput path backend + AHardwareBuffer allocator; no DRM/udev/libseat/GBM backends" OFF)
++option(AQUAMARINE_ANDROID "Android: KMS + libinput (udev seat) + AHardwareBuffer allocator; no DRM/libseat/GBM backends" OFF)
 +
 +set(AQ_PKG_DEPS
 +    libinput>=1.26.0
@@ -42,7 +42,7 @@ index 8558e2e..c4051c2 100644
  
  configure_file(aquamarine.pc.in aquamarine.pc @ONLY)
  
-@@ -61,6 +64,11 @@ endif()
+@@ -61,6 +64,11 @@
  file(GLOB_RECURSE SRCFILES CONFIGURE_DEPENDS "src/*.cpp" "include/*.hpp")
  file(GLOB_RECURSE PUBLIC_HEADERS CONFIGURE_DEPENDS "include/*.hpp")
  
@@ -54,7 +54,7 @@ index 8558e2e..c4051c2 100644
  add_library(aquamarine SHARED ${SRCFILES})
  if(deps_libinput_VERSION VERSION_GREATER_EQUAL "1.30")
    target_compile_definitions(aquamarine PRIVATE AQUAMARINE_HAS_LIBINPUT_PLUGINS)
-@@ -72,6 +80,9 @@ target_include_directories(
+@@ -72,6 +80,9 @@
  set_target_properties(aquamarine PROPERTIES VERSION ${AQUAMARINE_VERSION}
                                              SOVERSION 15)
  target_link_libraries(aquamarine OpenGL::EGL OpenGL::GLES3 PkgConfig::deps Threads::Threads)
@@ -64,7 +64,7 @@ index 8558e2e..c4051c2 100644
  check_include_file("sys/timerfd.h" HAS_TIMERFD)
  pkg_check_modules(epoll IMPORTED_TARGET epoll-shim)
  if(NOT HAS_TIMERFD AND epoll_FOUND)
-@@ -131,6 +142,7 @@ endif()
+@@ -131,6 +142,7 @@
  configure_file(data/hwdata.hpp.in hwdata.hpp @ONLY)
  
  # tests
@@ -72,7 +72,7 @@ index 8558e2e..c4051c2 100644
  add_custom_target(tests)
  
  add_executable(simpleWindow "tests/SimpleWindow.cpp")
-@@ -167,6 +179,8 @@ add_test(
+@@ -167,6 +179,8 @@
    COMMAND commitThread "commitThread")
  add_dependencies(tests commitThread)
  
@@ -85,7 +85,7 @@ diff --git a/include/aquamarine/allocator/Allocator.hpp b/include/aquamarine/all
 index 2dc1ee5..acf7d0d 100644
 --- a/include/aquamarine/allocator/Allocator.hpp
 +++ b/include/aquamarine/allocator/Allocator.hpp
-@@ -17,6 +17,7 @@ namespace Aquamarine {
+@@ -17,6 +17,7 @@
      enum eAllocatorType {
          AQ_ALLOCATOR_TYPE_GBM = 0,
          AQ_ALLOCATOR_TYPE_DRM_DUMB,
@@ -160,7 +160,7 @@ new file mode 100644
 index 0000000..c871175
 --- /dev/null
 +++ b/include/aquamarine/backend/Android.hpp
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,197 @@
 +#pragma once
 +#include <chrono>
 +#include <cstdint>
@@ -324,7 +324,7 @@ index 0000000..c871175
 +
 +        void log(eBackendLogLevel level, const std::string& msg);
 +        bool scanOutputs();                                   // KMS: коннектор/CRTC/режим
-+        bool scanInputs();                                    // /dev/input/event* -> libinput
++        bool initLibinput();                                  // libinput_udev_assign_seat("seat0")
 +        void addInputDevice(libinput_device* device);
 +        void dispatchLibinput();
 +        void dispatchDrm();
@@ -347,6 +347,7 @@ index 0000000..c871175
 +        // ввод
 +        libinput*                                                 libinputContext = nullptr;
 +        Hyprutils::OS::CFileDescriptor                            libinputFd;
++        struct udev*                                              udevHandle = nullptr;
 +        std::vector<Hyprutils::Memory::CSharedPointer<SAndroidInputDevice>> inputDevices;
 +        std::vector<Hyprutils::Memory::CSharedPointer<SOutputMode>>        connectorModes;
 +        std::vector<Hyprutils::Memory::CSharedPointer<IKeyboard>> keyboards;
@@ -361,7 +362,7 @@ diff --git a/include/aquamarine/backend/Backend.hpp b/include/aquamarine/backend
 index bd55c7c..926ebbc 100644
 --- a/include/aquamarine/backend/Backend.hpp
 +++ b/include/aquamarine/backend/Backend.hpp
-@@ -28,6 +28,7 @@ namespace Aquamarine {
+@@ -28,6 +28,7 @@
          AQ_BACKEND_DRM,
          AQ_BACKEND_HEADLESS,
          AQ_BACKEND_NULL,
@@ -609,7 +610,7 @@ index dbd7147..4dc4225 100644
  #include <aquamarine/allocator/GBM.hpp>
  #include <hyprutils/os/FileDescriptor.hpp>
  #include <ranges>
-@@ -40,6 +41,7 @@ static const char* backendTypeToName(eBackendType type) {
+@@ -40,6 +41,7 @@
          case AQ_BACKEND_DRM: return "drm";
          case AQ_BACKEND_HEADLESS: return "headless";
          case AQ_BACKEND_WAYLAND: return "wayland";
@@ -617,7 +618,7 @@ index dbd7147..4dc4225 100644
          default: break;
      }
      return "invalid";
-@@ -75,6 +77,7 @@ Hyprutils::Memory::CSharedPointer<CBackend> Aquamarine::CBackend::create(const s
+@@ -75,6 +77,7 @@
      backend->log(AQ_LOG_DEBUG, "Creating an Aquamarine backend!");
  
      for (auto const& b : backends) {
@@ -625,7 +626,7 @@ index dbd7147..4dc4225 100644
          if (b.backendType == AQ_BACKEND_WAYLAND) {
              auto ref = SP<CWaylandBackend>(new CWaylandBackend(backend));
              backend->implementations.emplace_back(ref);
-@@ -89,10 +92,16 @@ Hyprutils::Memory::CSharedPointer<CBackend> Aquamarine::CBackend::create(const s
+@@ -89,10 +92,16 @@
              for (auto const& r : ref) {
                  backend->implementations.emplace_back(r);
              }
@@ -643,7 +644,7 @@ index dbd7147..4dc4225 100644
          } else if (b.backendType == AQ_BACKEND_NULL) {
              auto ref = SP<CNullBackend>(new CNullBackend(backend));
              backend->implementations.emplace_back(ref);
-@@ -161,6 +170,12 @@ bool Aquamarine::CBackend::start() {
+@@ -161,6 +170,12 @@
  
      // TODO: obviously change this when (if) we add different allocators.
      for (auto const& b : implementations) {
@@ -656,7 +657,7 @@ index dbd7147..4dc4225 100644
          if (b->drmFD() >= 0) {
              auto fd = reopenDRMNode(b->drmFD());
              if (fd < 0) {
-@@ -171,6 +186,7 @@ bool Aquamarine::CBackend::start() {
+@@ -171,6 +186,7 @@
              primaryAllocator = CGBMAllocator::create(fd, self);
              break;
          }
@@ -664,7 +665,7 @@ index dbd7147..4dc4225 100644
      }
  
      if (!primaryAllocator && (implementations.empty() || implementations.at(0)->type() != AQ_BACKEND_NULL)) {
-@@ -183,10 +199,12 @@ bool Aquamarine::CBackend::start() {
+@@ -183,10 +199,12 @@
          b->onReady();
      }
  
@@ -677,7 +678,7 @@ index dbd7147..4dc4225 100644
  
      return true;
  }
-@@ -245,7 +263,7 @@ bool Aquamarine::CBackend::hasSession() {
+@@ -245,7 +263,7 @@
  
  std::vector<SDRMFormat> Aquamarine::CBackend::getPrimaryRenderFormats() {
      for (auto const& b : implementations) {
@@ -686,7 +687,7 @@ index dbd7147..4dc4225 100644
              continue;
  
          return b->getRenderFormats();
-@@ -305,6 +323,9 @@ void Aquamarine::CBackend::dispatchIdle() {
+@@ -305,6 +323,9 @@
  }
  
  void Aquamarine::CBackend::onNewGpu(std::string path) {
@@ -696,7 +697,7 @@ index dbd7147..4dc4225 100644
      const auto primary    = std::ranges::find_if(implementations, [](SP<IBackendImplementation> value) { return value->type() == Aquamarine::AQ_BACKEND_DRM; });
      const auto primaryDrm = primary != implementations.end() ? ((Aquamarine::CDRMBackend*)(*primary).get())->self.lock() : nullptr;
  
-@@ -323,6 +344,7 @@ void Aquamarine::CBackend::onNewGpu(std::string path) {
+@@ -323,6 +344,7 @@
  
      ref->onReady();        // Renderer created here
      ref->recheckOutputs(); // Now we can recheck outputs
@@ -709,7 +710,7 @@ new file mode 100644
 index 0000000..8aefea2
 --- /dev/null
 +++ b/src/backend/android/Android.cpp
-@@ -0,0 +1,1142 @@
+@@ -0,0 +1,1148 @@
 +// Бэкенд Android для aquamarine: вывод через KMS (vs-drm), ввод через libinput (path-бэкенд),
 +// буферы — AHardwareBuffer (gralloc), см. allocator/Android.cpp. Ни udev, ни libseat, ни GBM на
 +// устройстве нет: работаем от root, DRM master берём сами, устройства перечисляем по /dev/input и /dev/dri.
@@ -719,6 +720,7 @@ index 0000000..8aefea2
 +#include <aquamarine/backend/Session.hpp>
 +
 +#include <libinput.h>
++#include <libudev.h>
 +
 +#include <algorithm>
 +#include <cerrno>
@@ -1478,22 +1480,26 @@ index 0000000..8aefea2
 +    return haveMode;
 +}
 +
-+bool Aquamarine::CAndroidBackend::scanInputs() {
-+    libinputContext = libinput_path_create_context(&LIBINPUT_INTERFACE, this);
++bool Aquamarine::CAndroidBackend::initLibinput() {
++    // udev seat: libinput enumerates input devices itself (by the "seat" tag
++    // that stock 71-seat.rules applies), watches hotplug via udev monitor,
++    // and removes vanished devices. udevd must be running in the chroot.
++    udevHandle = udev_new();
++    if (!udevHandle) {
++        log(AQ_LOG_ERROR, "libinput: udev_new failed");
++        return false;
++    }
++    libinputContext = libinput_udev_create_context(&LIBINPUT_INTERFACE, this, udevHandle);
 +    if (!libinputContext) {
-+        log(AQ_LOG_ERROR, "libinput_path_create_context failed");
++        log(AQ_LOG_ERROR, "libinput_udev_create_context failed");
 +        return false;
 +    }
 +    libinput_log_set_priority(libinputContext, LIBINPUT_LOG_PRIORITY_ERROR);
 +    libinput_log_set_handler(libinputContext, libinputLogHandler);
 +
-+    namespace fs = std::filesystem;
-+    std::error_code ec;
-+    for (auto const& e : fs::directory_iterator("/dev/input", ec)) {
-+        auto p = e.path().string();
-+        if (!e.is_character_file(ec) || p.find("/event") == std::string::npos)
-+            continue;
-+        libinput_path_add_device(libinputContext, p.c_str()); // DEVICE_ADDED придёт событием
++    if (libinput_udev_assign_seat(libinputContext, "seat0") != 0) {
++        log(AQ_LOG_ERROR, "libinput: libinput_udev_assign_seat(seat0) failed");
++        return false;
 +    }
 +    dispatchLibinput();
 +
@@ -1503,7 +1509,7 @@ index 0000000..8aefea2
 +        return false;
 +    }
 +
-+    log(AQ_LOG_DEBUG, std::format("input: {} devices (touch native)", inputDevices.size()));
++    log(AQ_LOG_DEBUG, std::format("input: {} devices (udev seat0)", inputDevices.size()));
 +    return true;
 +}
 +
@@ -1701,7 +1707,7 @@ index 0000000..8aefea2
 +
 +    if (!scanOutputs())
 +        return false;
-+    if (!scanInputs())
++    if (!initLibinput())
 +        log(AQ_LOG_WARNING, "no input devices could be opened");
 +    return true;
 +}
@@ -1852,3 +1858,4 @@ index 0000000..8aefea2
 +void Aquamarine::CDRMLease::destroy() {
 +    ;
 +}
++

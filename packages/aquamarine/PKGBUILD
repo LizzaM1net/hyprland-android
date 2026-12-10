@@ -27,7 +27,7 @@ _archive="$pkgname-$pkgver"
 source=("$url/archive/v$pkgver/$_archive.tar.gz"
         aquamarine-phone.patch)
 sha256sums=('42339c3096c9de6582c0d71bc86b7e63334a3faf6a2b917d385ad093caf66c3c'
-            '0f7641240ac57a370e4530aff3b2b302d94dba63ae1605de5e0f4aa9982aebdb')
+            '648ebdc957e2b9d3d6baa3281f8908fc4161e346a1276b3c857876afa4f111ca')
 
 prepare() {
 	patch -d "$_archive" -p1 < aquamarine-phone.patch
