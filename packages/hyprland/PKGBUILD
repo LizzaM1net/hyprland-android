@@ -71,7 +71,7 @@ _archive="${pkgname^}-$pkgver"
 source=("$_archive.tar.gz::$url/releases/download/v$pkgver/source-v$pkgver.tar.gz"
         hyprland-phone.patch)
 sha256sums=('34dbec0738ab88c8228caf89385662688ab1601ea58fbe5c60a6b6ab383db46d'
-            '39f0aaf5065346abbb2bbb29d6302dcc67939a34346ad96ddf6fe5a7a83e77c5')
+            '0430bbe990da35f1033be3076521be01935a7b16a49d22daa1f6ca9abad14e20')
 
 prepare() {
 	ln -sf hyprland-source "$_archive"

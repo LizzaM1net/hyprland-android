@@ -188,18 +188,43 @@ index 508c09d..de2bef1 100644
          std::vector<SP<IFadeout>> m_fadeouts;
          CHyprSignalListener       m_tickListener;
 diff --git a/src/desktop/view/Popup.cpp b/src/desktop/view/Popup.cpp
-index f41f5eb..2acfbdc 100644
+index f41f5eb..456b876 100644
 --- a/src/desktop/view/Popup.cpp
 +++ b/src/desktop/view/Popup.cpp
-@@ -667,6 +667,7 @@ SP<CPopup> CPopup::at(const Vector2D& globalCoords, bool allowsInput) {
+@@ -652,22 +652,25 @@ size_t CPopup::countChildren(bool onlyMapped) const {
+ }
+ 
+ SP<CPopup> CPopup::at(const Vector2D& globalCoords, bool allowsInput) {
+-    thread_local std::vector<SP<CPopup>> popups;
+-    popups.clear();
+-
++    // Локальный вектор вместо thread_local: вложенный вызов at() (reentrancy)
++    // или реаллокация при emplace_back ломали ссылки на элементы — получали
++    // мусорный SP в деструкторе (SEGV на тапе по layer-shell поверхности).
++    std::vector<SP<CPopup>> popups;
++    popups.reserve(8);
+     popups.emplace_back(m_self.lock());
+ 
+     for (size_t i = 0; i < popups.size(); ++i) {
+-        const auto& popup = popups[i];
+-        if (!popup)
++        if (!popups[i])
+             continue;
+ 
+-        for (const auto& c : popup->m_children) {
++        for (const auto& c : popups[i]->m_children) {
+             popups.emplace_back(c->m_self.lock());
          }
      }
  
+-    for (auto const& p : popups | std::views::reverse) {
 +    SP<CPopup> found;
-     for (auto const& p : popups | std::views::reverse) {
++    for (auto it = popups.rbegin(); it != popups.rend(); ++it) {
++        const auto& p = *it;
          if (!p)
              continue;
-@@ -685,20 +686,20 @@ SP<CPopup> CPopup::at(const Vector2D& globalCoords, bool allowsInput) {
+ 
+@@ -685,20 +688,19 @@ SP<CPopup> CPopup::at(const Vector2D& globalCoords, bool allowsInput) {
  
              const auto BOX = CBox{p->coordsGlobal() + offset, size};
              if (BOX.containsPoint(globalCoords)) {
@@ -219,7 +244,7 @@ index f41f5eb..2acfbdc 100644
          }
      }
  
-     popups.clear();
+-    popups.clear();
 -    return {};
 +    return found;
  }
