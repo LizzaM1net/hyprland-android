@@ -5,13 +5,15 @@ import java.io.InputStreamReader;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Запуск hyprland.sh через su. Скрипт сам делает setsid-отвязку и захват дисплея.
+ * Запуск glibc-сессии через su: nsprivate поднимает приватный mount-namespace,
+ * rootfs-launch.sh останавливает графический стек Android, chroot-ает Hyprland
+ * из Arch-rootfs и возвращает Android на выходе.
  */
 public final class HyprlandStarter {
 
-    public static final String PREFIX = "/data/local/tmp/hypr";
-    public static final String SCRIPT = PREFIX + "/hyprland.sh";
-    public static final String BIN = PREFIX + "/bin/Hyprland";
+    public static final String ROOTFS = "/data/local/tmp/rootfs";
+    public static final String SCRIPT = "/data/local/tmp/rootfs-launch.sh";
+    public static final String BIN = ROOTFS + "/usr/bin/Hyprland";
     public static final String ACTION_START = "ru.slujak.hyprlauncher.START";
 
     private static final String[] SU = {
@@ -66,7 +68,8 @@ public final class HyprlandStarter {
             pre.err = "Hyprland не установлен: " + BIN + "\n" + pre.out + pre.err;
             return pre;
         }
-        return su("setsid sh " + SCRIPT + " </dev/null >/dev/null 2>&1 &", 10);
+        return su("setsid /data/local/tmp/nsprivate /system/bin/sh " + SCRIPT
+                + " </dev/null >/data/local/tmp/hyprland-glibc-outer.log 2>&1 &", 10);
     }
 
     private static void read(Process p, StringBuilder sb, boolean err) {
