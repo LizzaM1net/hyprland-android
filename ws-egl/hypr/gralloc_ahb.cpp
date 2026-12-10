@@ -85,8 +85,12 @@ std::unordered_map<const native_handle_t *, AHardwareBuffer *> _registry;
 
 extern "C" {
 
+/* bionic errno block installer for glibc threads — see bionic_compat.cpp */
+void hypr_bionic_tls_install(void);
+
 void hybris_gralloc_initialize(int framebuffer)
 {
+    hypr_bionic_tls_install();
     (void) framebuffer;
     _init_nativewindow();
 }
@@ -98,6 +102,9 @@ void hybris_gralloc_deinitialize(void)
 int hybris_gralloc_allocate(int width, int height, int format, int usage,
                             buffer_handle_t *out_handle, uint32_t *out_stride)
 {
+    /* client render threads (glibc) land here before the vendor mapper/DDK
+     * chain runs its first failing syscall — install bionic TLS first */
+    hypr_bionic_tls_install();
     _init_nativewindow();
     if (!_get_native_handle)
         return -1;
