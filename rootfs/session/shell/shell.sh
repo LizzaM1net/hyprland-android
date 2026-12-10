@@ -8,13 +8,9 @@
 #   shell.sh dismiss|exit|reboot|powerOff
 QS=/usr/share/hypr/shell
 
-# Скрипт зовут из любой среды (adb chroot-шелл с Android-PATH в том числе),
-# поэтому PATH и дисплей задаём сами; сессия даёт то же самое через profile.d.
-export PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH
-export XDG_RUNTIME_DIR=/run
-export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
-export HOME=/root
-export XDG_CACHE_HOME=/root/.cache
+# Окружение даёт session-env.sh (/etc/profile.d/hypr-session.sh): его сурстит
+# launch.sh перед композитором, а login-шеллы (bash -l) подхватывают сами.
+# Здесь ничего не задаём — иначе два источника правды разъедутся.
 export QT_FORCE_STDERR_LOGGING=1
 # GPU-путь чинён: bionic errno-блок ставится per-glibc-thread из gralloc_ahb
 # (hypr_bionic_tls_install) — рендер-поток Qt больше не падает в mapper HAL.

@@ -3,6 +3,7 @@
 # файл перед start-hyprland, чтобы композитор и его дети жили в том же окружении.
 export HOME=/root
 export XDG_CONFIG_HOME=/root/.config
+export XDG_CACHE_HOME=/root/.cache
 export XDG_RUNTIME_DIR=/run
 # Android-PATH не годится: exec-once зовёт hyprpaper и shell.sh из rootfs.
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
