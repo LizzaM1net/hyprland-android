@@ -1,9 +1,0 @@
-prefix=@CMAKE_INSTALL_PREFIX@
-libdir=${prefix}/lib
-includedir=${prefix}/include
-
-Name: xcursor
-Description: libXcursor file loader shim for Android (no Xlib)
-Version: 1.2.3
-Libs: -L${libdir} -lXcursor
-Cflags: -I${includedir}

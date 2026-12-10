@@ -1,7 +1,0 @@
-#!/bin/sh
-# pkg-config для НАТИВНЫХ (хостовых) зависимостей: out/host + Homebrew, без sysroot.
-HA="@HA@"; HOST="@HOST@"
-PKG_CONFIG_LIBDIR="$HOST/lib/pkgconfig:$HOST/share/pkgconfig:/opt/homebrew/lib/pkgconfig:/opt/homebrew/share/pkgconfig"
-unset PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_PATH
-export PKG_CONFIG_LIBDIR
-exec "@PKGCONF@" "$@"

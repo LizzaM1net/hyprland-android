@@ -1,9 +1,0 @@
-prefix=@CMAKE_INSTALL_PREFIX@
-libdir=${prefix}/lib
-includedir=${prefix}/include
-
-Name: egl
-Description: OpenGL ES (Android system libEGL.so from the NDK sysroot)
-Version: 1.5
-Libs: -lEGL
-Cflags: -I${includedir}
