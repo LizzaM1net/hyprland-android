@@ -60,7 +60,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$R/dev" "$R/proc" "$R/sys" "$R/system" "$R/vendor" "$R/apex" "$R/odm" "$R/tmp" "$R/run" "$R/root/.config/hypr"
+mkdir -p "$R/dev" "$R/proc" "$R/sys" "$R/system" "$R/vendor" "$R/apex" "$R/odm" "$R/tmp" "$R/run" "$R/root/.config/hypr" "$R/data/media"
 chmod 1777 "$R/tmp"
 chmod 700 "$R/run"
 ln -sfn usr/lib "$R/lib"
@@ -70,6 +70,10 @@ mount --rbind /sys "$R/sys"
 mount --rbind /system "$R/system"
 mount --rbind /vendor "$R/vendor"
 mount --rbind /apex "$R/apex"
+# скриншоты quickshell пишутся в /data/media/0/Pictures/Screenshots изнутри
+# chroot (publish.fix() потом чинит owner/label); обычный bind — без рекурсии
+# (дерево rootfs живёт в /data/local/tmp, в /data/media зацикливания нет)
+mount --bind /data/media "$R/data/media"
 if [ -d /odm ]; then
 	mount --rbind /odm "$R/odm"
 fi

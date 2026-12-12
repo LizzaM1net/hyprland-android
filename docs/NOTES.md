@@ -258,6 +258,16 @@
 14. macOS `env` не умеет `-u` `env` не умеет `-u` — для хостовых сборок функция `host_env` (env.sh).
 7. Каталог исходников пакета можно задать `pkgdir=` (абсолютный или относительно `src/`), например `pkgdir=$SCRIPTS/stubs`.
 8. glaze: `-Dglaze_DEVELOPER_MODE=OFF -DBUILD_TESTING=OFF`, иначе собирает fuzzing-тесты с libFuzzer.
+15. **glibc-сессия: клиент из adb-шелла без mount-namespace сессии не живёт.** launch.sh монтирует
+    /system /vendor /apex /data/media в приватном mount-namespace; голый chroot из adb их не видит →
+    libhybris не находит вендорный libEGL.so («library "libEGL.so" not found», Qt — «Failed to create RHI
+    (backend 2)»), окно мапится и умирает через ~45 мс. hypr-vsync «не запускался на реальном экране»
+    именно поэтому (запуск vsync.sh из adb). Фикс: `nsenter -t <pid Hyprland> -m` перед chroot —
+    `hypr-vsync/vsync.sh`, `pixel-test/pixel.sh`. Диагностика: `pixel-test/run-probe.sh` (egl-probe по шагам:
+    glvnd → вендор → android_dlopen → WAYLAND-дисплей; внутри ns всё проходит).
+16. **Скриншоты quickshell из chroot.** Screenshot.qml пишет в /data/media/0/Pictures/Screenshots;
+    без bind /data/media в launch.sh `saveToFile` возвращает false (захват успешен, файла нет).
+    Bind добавлен в launch.sh (`mount --bind /data/media` — без рекурсии, rootfs живёт в /data/local/tmp).
 
 ### План бэкенда aquamarine (шаг 2), из изучения исходников
 
