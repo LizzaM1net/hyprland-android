@@ -1,0 +1,1 @@
+SUBSYSTEM=="input", KERNEL=="event*", MODE="0660", GROUP="1004", ATTR{power/control}="on"

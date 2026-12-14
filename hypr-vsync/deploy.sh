@@ -1,13 +1,14 @@
 #!/bin/sh
-# Деплой hypr-vsync. Qt уже в префиксе стека.
+# Деплой собранного hypr-vsync на устройство (дерево rootfs уже залито целиком
+# при деплое сессии; этот скрипт — для быстрой итерации поверх живого rootfs).
 set -e
-HERE="$(cd "$(dirname "$0")" && pwd)"
-R=/data/local/tmp/hypr
+HERE=$(cd "$(dirname "$0")" && pwd)
+SYS="$HERE/../rootfs/system"
 
-[ -x "$HERE/build/hypr-vsync" ] || { echo "не собран: sh hypr-vsync/build.sh"; exit 1; }
+[ -x "$SYS/usr/bin/hypr-vsync" ] || { echo "не собран: sh hypr-vsync/build.sh"; exit 1; }
 
-adb shell "su -c 'mkdir -p $R/vsync $R/shell/fonts $R/lib/wsegl'"
-adb push "$HERE/build/hypr-vsync" "$R/vsync/hypr-vsync" >/dev/null
-adb push "$HERE/main.qml" "$HERE/vsync.sh" "$R/vsync/" >/dev/null
-adb shell "su -c 'cp /system/fonts/Roboto-Regular.ttf $R/shell/fonts/ 2>/dev/null; chmod -R a+rX $R/vsync; chmod 755 $R/vsync/hypr-vsync $R/vsync/vsync.sh'"
-echo "deployed to $R/vsync"
+adb push "$SYS/usr/bin/hypr-vsync" /data/local/tmp/rootfs/usr/bin/hypr-vsync >/dev/null
+adb push "$SYS/usr/share/hypr/vsync/main.qml" /data/local/tmp/rootfs/usr/share/hypr/vsync/main.qml >/dev/null
+adb shell su -c 'chmod 755 /data/local/tmp/rootfs/usr/bin/hypr-vsync'
+echo "deployed to /data/local/tmp/rootfs/usr/bin/hypr-vsync"
+echo "запуск в сессии: sh hypr-vsync/vsync.sh"

@@ -2,6 +2,7 @@
 // Стоковый wayland-egl QPA (как hypr-menu).
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -59,7 +60,11 @@ int main(int argc, char **argv)
     view.setResizeMode(QQuickView::SizeRootObjectToView);
     view.setTitle("hypr-vsync");
     view.setColor(Qt::black);
-    view.setSource(QUrl(QString("file://%1/main.qml").arg(QCoreApplication::applicationDirPath())));
+    // qml рядом с бинарником (staging) или в /usr/share/hypr/vsync (rootfs-пакет)
+    QString qml = QString("%1/main.qml").arg(QCoreApplication::applicationDirPath());
+    if (!QFileInfo::exists(qml))
+        qml = QStringLiteral("/usr/share/hypr/vsync/main.qml");
+    view.setSource(QUrl::fromLocalFile(qml));
     QObject::connect(view.engine(), &QQmlEngine::quit, &app, &QCoreApplication::quit);
     QObject::connect(&view, &QQuickView::frameSwapped, &fps, &FpsMeter::onFrame);
 

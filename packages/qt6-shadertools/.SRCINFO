@@ -1,0 +1,22 @@
+pkgbase = qt6-shadertools
+	pkgdesc = Provides functionality for the shader pipeline that allows Qt Quick to operate on Vulkan, Metal, and Direct3D, in addition to OpenGL
+	pkgver = 6.12.1
+	pkgrel = 1
+	url = https://www.qt.io
+	arch = x86_64
+	groups = qt6
+	license = GPL-3.0-only
+	license = LGPL-3.0-only
+	license = LicenseRef-Qt-Commercial
+	license = Qt-GPL-exception-1.0
+	makedepends = cmake
+	makedepends = git
+	makedepends = ninja
+	depends = glibc
+	depends = libgcc
+	depends = libstdc++
+	depends = qt6-base
+	source = git+https://code.qt.io/qt/qtshadertools#tag=v6.12.1
+	sha256sums = cd22220000ac1b0fd67f3a6983a5194a4df49adff79d055f52829850816d1496
+
+pkgname = qt6-shadertools

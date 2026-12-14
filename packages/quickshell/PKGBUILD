@@ -1,0 +1,83 @@
+# Maintainer: Caleb Maclennan <caleb@alerque.com>
+
+pkgname=quickshell
+pkgver=0.3.2
+pkgrel=2
+pkgdesc='Flexible toolkit for making desktop shells with QtQuick'
+arch=(x86_64 aarch64)
+url="https://git.outfoxxed.me/$pkgname/$pkgname"
+
+license=(LGPL-3.0-only)
+depends=(cpptrace libcpptrace.so
+         glibc # libc.so libm.so
+         hicolor-icon-theme
+         libdrm # libdrm.so
+         libgcc libgcc_s.so
+         libglvnd libEGL.so libGLESv2.so
+         libstdc++ libstdc++.so
+         qt6-base # libQt6Core.so libQt6Gui.so libQt6Network.so libQt6Widgets.so
+         qt6-declarative # libQt6Qml.so libQt6Quick.so
+         qt6-svg
+         qt6-wayland # libQt6WaylandClient.so
+         wayland libwayland-client.so)
+makedepends=(cli11
+             cmake
+             ninja
+             qt6-shadertools
+             spirv-tools
+             vulkan-headers
+             wayland-protocols)
+_archive="$pkgname-$pkgver"
+source=("$_archive.tar.gz::https://github.com/quickshell-mirror/quickshell/archive/refs/tags/v$pkgver.tar.gz"
+        quickshell-phone.patch)
+sha256sums=('SKIP'
+            'c3ddd32a562b68d3d8e1243a31d5ef98e62d9ea1355c13a799dde915e8e188c5')
+
+prepare() {
+    mv "$_archive" "$pkgname"
+	cd "$pkgname"
+	# dmabuf buffers include GLES2/gl2.h when __ANDROID__ is set. There is no runtime switch.
+	patch -p1 < ../quickshell-phone.patch
+}
+
+build() {
+	cd "$pkgname"
+	# Do not define __ANDROID__. This Qt is the glibc build, and that macro
+	# makes its headers include QtCore/qjnitypes.h. The phone patch includes
+	# GLES2 directly.
+	local cmake_options=(
+		-D CMAKE_BUILD_TYPE=RelWithDebInfo
+		-D DISTRIBUTOR='Arch Linux'
+		-D DISTRIBUTOR_DEBUGINFO_AVAILABLE=Yes
+		-D CRASH_REPORTER=Off
+		-D CMAKE_INSTALL_PREFIX=/usr
+		-D INSTALL_QML_PREFIX=lib/qt6/qml
+		-D USE_JEMALLOC=OFF
+		-D CRASH_HANDLER=OFF
+		-D X11=OFF
+		-D I3=OFF
+		-D I3_IPC=OFF
+		-D SERVICE_STATUS_NOTIFIER=OFF
+		-D SERVICE_MPRIS=OFF
+		-D SERVICE_UPOWER=OFF
+		-D SERVICE_NOTIFICATIONS=OFF
+		-D SERVICE_PAM=OFF
+		-D SERVICE_POLKIT=OFF
+		-D SERVICE_GREETD=OFF
+		-D SERVICE_PIPEWIRE=OFF
+		-D BLUETOOTH=OFF
+		-D NETWORK=OFF
+		-D SCREENCOPY=ON
+		-D SCREENCOPY_WLR=ON
+		-D SCREENCOPY_ICC=OFF
+		-D SCREENCOPY_HYPRLAND_TOPLEVEL=OFF
+	)
+	cmake -G Ninja -B build -W no-dev "${cmake_options[@]}"
+	cmake --build build
+}
+
+package() {
+	cd "$pkgname"
+	DESTDIR="$pkgdir" cmake --install build
+	install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname/" LICENSE
+}

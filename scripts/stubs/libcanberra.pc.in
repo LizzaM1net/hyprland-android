@@ -1,9 +1,0 @@
-prefix=@CMAKE_INSTALL_PREFIX@
-libdir=${prefix}/lib
-includedir=${prefix}/include
-
-Name: libcanberra
-Description: libcanberra stub for Android (no event sounds)
-Version: 0.30
-Libs: -L${libdir} -lcanberra
-Cflags: -I${includedir}

@@ -1,0 +1,121 @@
+# Maintainer: the hyprland-android tree
+#
+# Only the bionic compatibility layer. hybris/common is the glibc-side
+# linker that can dlopen a bionic library (android_dlopen / libhybris-common
+# and the linker plugin under /usr/lib/libhybris/linker).
+#
+# libandroid.so and libnativewindow.so in this package are glibc forwarders.
+# aquamarine and the Wayland EGL platform already link those sonames; the
+# NDK files of the same name are empty stubs. Each forwarder resolves
+# AHardwareBuffer_* through android_dlopen of the real bionic library.
+#
+# Not built, on purpose: egl, glesv1, glesv2, platforms, gralloc, hardware,
+# hwc2, sf, ui, camera, media, input, vibrator, wifi, nfc, opencl, vulkan.
+# Those are HAL wrappers. This tree already has its own Wayland EGL path.
+pkgname=libhybris
+pkgver=0.1.0
+pkgrel=3
+pkgdesc='Bionic compatibility layer: load Android libraries into a glibc process'
+arch=(aarch64)
+url='https://github.com/libhybris/libhybris'
+license=(Apache-2.0 BSD-3-Clause LGPL-2.1-only)
+depends=(glibc gcc-libs)
+makedepends=(autoconf automake libtool pkgconf)
+source=('git+https://github.com/libhybris/libhybris.git'
+        android-version.h
+        android-config.h
+        native_handle.h
+        android_forward.c
+        nativewindow.map
+        hybris-probe.c
+        pthread-key0.patch
+        static-tls.patch)
+sha256sums=('SKIP'
+            '48fb8b3c488fbe706bb59dec67ce6b78be926e9f28857a40b208c0d1e88df2a6'
+            '7a7234171432c46ba472def5cf5ca9111147c30db143622d545c9d1c44d582b0'
+            '965221f96ee102e8c8963ece207ef1115a307b7c8341ccdbf9ff9c0f90e3fab7'
+            '351058b563139f275492a9a15b7b2795429c06414aa807dfe8fdcd2ab739f09e'
+            '6e8bea0ff8f1a1837d2e64c3c7faab4a9336cf2001706bab52de57d97866d966'
+            '2c72b94d4472fb0fefc37c934303551504aa814e1772cb7a0fcfa7eba53f08df'
+            '2e06b95dbfe415110acf0cf0ae9bdb94993ec06a6b18a691cc63f3202bec1540'
+            'd5bcac8a79b12254bbcfeea7408b76c1c3ba703684ae17d851ebd299f9fb064d')
+
+prepare() {
+	mkdir -p android-headers/cutils
+	cp android-version.h android-config.h android-headers/
+	# common/native_handle.c is the AOSP libcutils implementation. The NDK
+	# does not ship cutils/native_handle.h, so the struct lives with this package.
+	cp native_handle.h android-headers/cutils/
+}
+
+build() {
+	# pthread_getspecific(0) was forced to NULL. glibc issues 0 as a real
+	# key, and BoringSSL stores its FIPS counter there. The unlock then
+	# sees a fresh zero counter and abort()s while libandroid is loading.
+	patch -N -r - -p1 -d "$srcdir/libhybris" -i "$startdir/pthread-key0.patch" || true
+	# Q linker gives every library a static TLS offset and then abort()s
+	# when eglGetDisplay dlcloses one. See static-tls.patch.
+	patch -N -r - -p1 -d "$srcdir/libhybris" -i "$startdir/static-tls.patch" || true
+	# glibc threads have no bionic TLS slot 1 (errno block pointer); wrap
+	# vendor pthread_create entries + main thread. See pthread-create-tls.patch.
+	patch -N -r - -p1 -d "$srcdir/libhybris" -i "$startdir/pthread-create-tls.patch" || true
+	cd libhybris/hybris
+	./autogen.sh
+	# arm64 selects the 64-bit linker. Headers at 11.0.0 turn on the Q
+	# plugin, which is the newest one shipped in master, and its Android 11
+	# conditionals. --enable-wayland would build the EGL platform we do not
+	# want, and it is off by default.
+	./configure \
+		--prefix=/usr \
+		--libdir=/usr/lib \
+		--enable-arch=arm64 \
+		--with-android-headers="$srcdir/android-headers" \
+		--with-default-hybris-ld-library-path=/system/lib64:/vendor/lib64:/odm/lib64
+	make -C include
+	make -C common
+	# Sonames match the NDK stubs these replace. libnativewindow.so carries
+	# the LIBNATIVEWINDOW symbol version eglplatform_wayland.so requires.
+	# libandroid.so stays unversioned: libaquamarine.so looks the symbols up
+	# that way. -z,defs fails the link if a forwarder is missing.
+	local inc="$srcdir/libhybris/hybris/include"
+	local libs="$srcdir/libhybris/hybris/common/.libs"
+	cc -shared -fPIC -O2 \
+		-I"$inc" -DANDROID_LIB='"libnativewindow.so"' \
+		-Wl,-soname,libandroid.so -Wl,-z,defs -Wl,-z,max-page-size=16384 \
+		-o "$srcdir/libandroid.so" "$startdir/android_forward.c" \
+		-L"$libs" -lhybris-common -pthread
+	cc -shared -fPIC -O2 \
+		-I"$inc" -DANDROID_LIB='"libnativewindow.so"' -DEXPORT_GET_NATIVE_HANDLE \
+		-Wl,-soname,libnativewindow.so -Wl,-z,defs -Wl,-z,max-page-size=16384 \
+		-Wl,--version-script,"$startdir/nativewindow.map" \
+		-o "$srcdir/libnativewindow.so" "$startdir/android_forward.c" \
+		-L"$libs" -lhybris-common -pthread
+	cc -O2 -I"$inc" -Wl,-z,max-page-size=16384 \
+		-o "$srcdir/hybris-probe" "$startdir/hybris-probe.c" \
+		-L"$libs" -lhybris-common -pthread
+}
+
+package() {
+	cd libhybris/hybris
+	make -C include DESTDIR="$pkgdir" install
+	make -C common DESTDIR="$pkgdir" install
+	# include/ installs the Khronos headers the EGL/GLES wrappers would
+	# replace, plus headers for wrappers this package does not build.
+	# libglvnd already owns EGL and GLES. Keep the bionic-linker API only.
+	rm -rf "$pkgdir/usr/include/EGL" \
+		"$pkgdir/usr/include/GLES" \
+		"$pkgdir/usr/include/GLES2" \
+		"$pkgdir/usr/include/GLES3" \
+		"$pkgdir/usr/include/KHR" \
+		"$pkgdir/usr/include/CL" \
+		"$pkgdir/usr/include/hybris/camera" \
+		"$pkgdir/usr/include/hybris/hwc2" \
+		"$pkgdir/usr/include/hybris/input" \
+		"$pkgdir/usr/include/hybris/media" \
+		"$pkgdir/usr/include/hybris/properties" \
+		"$pkgdir/usr/include/hybris/surface_flinger" \
+		"$pkgdir/usr/include/hybris/ui"
+	install -Dm755 "$srcdir/libandroid.so" "$pkgdir/usr/lib/libandroid.so"
+	install -Dm755 "$srcdir/libnativewindow.so" "$pkgdir/usr/lib/libnativewindow.so"
+	install -Dm755 "$srcdir/hybris-probe" "$pkgdir/usr/bin/hybris-probe"
+}

@@ -1,8 +1,0 @@
-#!/bin/sh
-# pkg-config для ЦЕЛЕВЫХ зависимостей: только наш префикс под ROOT (+ sysroot-префиксация -I/-L).
-HA="@HA@"; PREFIX="@PREFIX@"; ROOT="@ROOT@"
-PKG_CONFIG_LIBDIR="$ROOT$PREFIX/lib/pkgconfig:$ROOT$PREFIX/share/pkgconfig"
-PKG_CONFIG_SYSROOT_DIR="$ROOT"
-unset PKG_CONFIG_PATH
-export PKG_CONFIG_LIBDIR PKG_CONFIG_SYSROOT_DIR
-exec "@PKGCONF@" "$@"

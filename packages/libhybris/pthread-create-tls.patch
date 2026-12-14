@@ -1,0 +1,75 @@
+--- a/hybris/common/hooks.c	2026-12-10 10:53:31
++++ b/hybris/common/hooks.c	2026-12-10 10:53:31
+@@ -408,7 +408,55 @@
+     TRACE_HOOK("");
+ 
+     return syscall(__NR_gettid);
++}
++
++/*
++ * [hypr-android] Bionic TLS slot 1 on glibc threads
++ *
++ * Bionic libc reads errno through TLS slot 1:
++ *   tp = tpidr_el0; blk = *(tp + 8); errno = blk + 0x308.
++ * On glibc-created threads slot 1 is an unused (zero) word of glibc's own
++ * TLS, so the first failing bionic syscall on such a thread dereferences
++ * NULL+0x308 and dies — vendor mapper/DDK/binder chains probe devices that
++ * legitimately fail, which is exactly how GPU clients crashed. glibc does
++ * not use that word (validated: glibc hammer + real bionic __errno
++ * read/write after install), so install a private block per thread:
++ * here for every thread created through this hook, and at load time for the
++ * main thread.
++ */
++static void hypr_bionic_tls_install(void)
++{
++#if defined(__aarch64__)
++    void *tp;
++    __asm__ volatile("mrs %0, tpidr_el0" : "=r"(tp));
++    void **slot = (void **)((char *)tp + 8);
++    if (!*slot)
++        *slot = calloc(1, 0x1000);
++#endif
++}
++
++struct hypr_tls_thread_args {
++    void *(*start_routine)(void *);
++    void *arg;
++};
++
++static void *_hybris_hypr_tls_entry(void *argp)
++{
++    struct hypr_tls_thread_args *a = (struct hypr_tls_thread_args *) argp;
++    hypr_bionic_tls_install();
++    void *(*fn)(void *) = a->start_routine;
++    void *arg = a->arg;
++    free(a);
++    return fn(arg);
++}
++
++#if defined(__aarch64__)
++__attribute__((constructor))
++static void _hybris_hypr_tls_main_install(void)
++{
++    hypr_bionic_tls_install();
+ }
++#endif
+ 
+ /*
+  * Main pthread functions
+@@ -428,7 +476,15 @@
+     if (__attr != NULL)
+         realattr = (pthread_attr_t *) *(uintptr_t *) __attr;
+ 
+-    return pthread_create(thread, realattr, start_routine, arg);
++    /* [hypr-android] wrap the vendor entry point so the new thread installs
++     * its bionic TLS slot 1 before vendor code runs on it */
++    struct hypr_tls_thread_args *a =
++        (struct hypr_tls_thread_args *) malloc(sizeof *a);
++    if (!a)
++        return pthread_create(thread, realattr, start_routine, arg);
++    a->start_routine = start_routine;
++    a->arg = arg;
++    return pthread_create(thread, realattr, _hybris_hypr_tls_entry, a);
+ }
+ 
+ static int _hybris_hook_pthread_kill(pthread_t thread, int sig)

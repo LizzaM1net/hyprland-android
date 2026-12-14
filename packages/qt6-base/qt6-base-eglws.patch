@@ -1,0 +1,38 @@
+# qtbase: the wayland-egl client plugin links the ws-egl wrapper.
+#
+# libEGLws.so is the EGL_PLATFORM_WAYLAND implementation (AHardwareBuffer
+# to zwp_linux_dmabuf_v1). The plugin must take it as a direct DT_NEEDED
+# instead of EGL::EGL. The build passes -DEGLWS_LIBRARY=/usr/lib/libEGLws.so.
+--- a/src/plugins/platforms/wayland/plugins/hardwareintegration/wayland-egl/CMakeLists.txt
++++ b/src/plugins/platforms/wayland/plugins/hardwareintegration/wayland-egl/CMakeLists.txt
+@@ -9,17 +9,29 @@
+ qt_find_package(EGL MODULE)
+ 
++# [hypr-android] EGL calls of this plugin must go through the ws-egl wrapper:
++# libEGLws.so implements EGL_PLATFORM_WAYLAND (fake ANativeWindow over wl_surface,
++# AHardwareBuffer -> zwp_linux_dmabuf_v1). The vendor EGL only knows
++# EGL_KHR_platform_android. Direct DT_NEEDED wins over the system libEGL.so
++# that arrives transitively via Qt::Gui.
++if(NOT EGLWS_LIBRARY)
++    set(EGLWS_LIBRARY "${CMAKE_SOURCE_DIR}/../../build/ws-egl/libEGLws.so" CACHE FILEPATH
++        "ws-egl wrapper (libEGLws.so)")
++endif()
++add_library(EGLws UNKNOWN IMPORTED)
++set_target_properties(EGLws PROPERTIES IMPORTED_LOCATION "${EGLWS_LIBRARY}")
++
+ qt_internal_add_plugin(QWaylandEglClientBufferPlugin
+     OUTPUT_NAME qt-plugin-wayland-egl
+     PLUGIN_TYPE wayland-graphics-integration-client
+     SOURCES
+         main.cpp
+         qwaylandeglclientbufferintegration.cpp qwaylandeglclientbufferintegration_p.h
+         qwaylandeglinclude_p.h
+         qwaylandeglwindow.cpp qwaylandeglwindow_p.h
+         qwaylandglcontext.cpp qwaylandglcontext_p.h
+     LIBRARIES
+         ${CMAKE_DL_LIBS}
+-        EGL::EGL
++        EGLws
+         Qt::Core
+         Qt::Gui
+         Qt::OpenGLPrivate
