@@ -1,0 +1,33 @@
+name: Build packages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'rootfs/**'
+
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'rootfs/**'
+
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04-arm
+
+    container:
+      image: ghcr.io/lizzam1net/alarm-rootfs:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.github_token }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: test
+        run: |
+          echo Penis
