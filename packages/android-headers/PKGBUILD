@@ -7,14 +7,8 @@ pkgdesc='Android NDK headers for AHardwareBuffer'
 arch=(any)
 url='https://developer.android.com/ndk'
 license=(Apache-2.0)
-source=(include/android/hardware_buffer.h
-        include/android/rect.h
-        include/android/data_space.h
-        LICENSE)
-sha256sums=('65ca83bdaea6c505f0636851c41b141b113066a04a2affea18d2303252480de8'
-            '38c24c9f3e08b8e5a577e32d0a17fa55c3a50b5820128b2663972704b4c07706'
-            '75e7d509baf6b12e609b70757f451939db2b66cb3281069eafeb19ffe406177b'
-            'b185a455ab469bf0515c10a4c1da8014c0ae167c104842133846818c8009e591')
+source=()
+sha256sums=()
 
 package() {
 	install -Dm644 -t "$pkgdir/usr/include/android" \
