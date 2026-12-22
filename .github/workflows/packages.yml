@@ -2,32 +2,54 @@ name: Build packages
 
 on:
   push:
-    branches:
-      - main
     paths:
-      - 'rootfs/**'
-
+      - 'packages/**'
+      - 'ws-egl/**'
+      - 'rootfs/ci-build-package.sh'
+      - '.github/workflows/packages.yml'
   pull_request:
-    branches:
-      - main
     paths:
-      - 'rootfs/**'
-
+      - 'packages/**'
+      - 'ws-egl/**'
+      - 'rootfs/ci-build-package.sh'
+      - '.github/workflows/packages.yml'
   workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: ubuntu-26.04-arm
+  # New package: add packages/<name>/PKGBUILD. This job picks up every such directory.
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.list.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v4
 
+      - id: list
+        run: |
+          packages=$(python3 -c 'import json, pathlib; print(json.dumps(sorted(p.parent.name for p in pathlib.Path("packages").glob("*/PKGBUILD"))))')
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+          echo "$packages"
+
+  build:
+    needs: discover
+    runs-on: ubuntu-26.04-arm
     container:
       image: ghcr.io/lizzam1net/alarm-rootfs:latest
       credentials:
         username: ${{ github.actor }}
-        password: ${{ secrets.github_token }}
-
+        password: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(needs.discover.outputs.packages) }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: test
-        run: |
-          echo Penis
+      - name: Build ${{ matrix.package }}
+        run: bash rootfs/ci-build-package.sh "${{ matrix.package }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.package }}
+          path: out/pkgs/${{ matrix.package }}/*.pkg.tar.*
+          if-no-files-found: error
