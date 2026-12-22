@@ -1,88 +1,88 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8558e2e..c4051c2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -22,21 +22,24 @@
+@@ -22,18 +22,17 @@
  find_package(OpenGL REQUIRED COMPONENTS "GLES3")
  find_package(Threads REQUIRED)
  find_package(hyprwayland-scanner 0.4.0 REQUIRED)
--pkg_check_modules(
--  deps
--  REQUIRED
--  IMPORTED_TARGET
++
+ pkg_check_modules(
+   deps
+   REQUIRED
+   IMPORTED_TARGET
 -  libseat>=0.8.0
--  libinput>=1.26.0
--  wayland-client
--  wayland-protocols
--  hyprutils>=0.8.0
--  pixman-1
--  libdrm
+   libinput>=1.26.0
+   wayland-client
+   wayland-protocols
+   hyprutils>=0.8.0
+   pixman-1
+   libdrm
 -  gbm
--  libudev
--  libdisplay-info
--  hwdata)
-+
-+option(AQUAMARINE_ANDROID "Android: KMS + libinput (udev seat) + AHardwareBuffer allocator; no DRM/libseat/GBM backends" OFF)
-+
-+set(AQ_PKG_DEPS
-+    libinput>=1.26.0
-+    wayland-client
-+    wayland-protocols
-+    hyprutils>=0.8.0
-+    pixman-1
-+    libdrm
-+    libudev
-+    libdisplay-info
-+    hwdata)
-+if(NOT AQUAMARINE_ANDROID)
-+  list(PREPEND AQ_PKG_DEPS libseat>=0.8.0)
-+  list(APPEND AQ_PKG_DEPS gbm)
-+endif()
-+pkg_check_modules(deps REQUIRED IMPORTED_TARGET ${AQ_PKG_DEPS})
- 
- configure_file(aquamarine.pc.in aquamarine.pc @ONLY)
- 
-@@ -61,6 +64,11 @@
+   libudev
+   libdisplay-info
+   hwdata)
+@@ -61,6 +60,8 @@
  file(GLOB_RECURSE SRCFILES CONFIGURE_DEPENDS "src/*.cpp" "include/*.hpp")
  file(GLOB_RECURSE PUBLIC_HEADERS CONFIGURE_DEPENDS "include/*.hpp")
  
-+if(AQUAMARINE_ANDROID)
-+  list(FILTER SRCFILES EXCLUDE REGEX "src/backend/drm/|src/backend/Session\\.cpp|src/backend/Wayland\\.cpp|src/allocator/GBM\\.cpp|src/allocator/DRMDumb\\.cpp")
-+  add_compile_definitions(AQUAMARINE_ANDROID)
-+endif()
++list(FILTER SRCFILES EXCLUDE REGEX "src/backend/drm/|src/backend/Session\\.cpp|src/backend/Wayland\\.cpp|src/allocator/GBM\\.cpp|src/allocator/DRMDumb\\.cpp")
 +
  add_library(aquamarine SHARED ${SRCFILES})
  if(deps_libinput_VERSION VERSION_GREATER_EQUAL "1.30")
    target_compile_definitions(aquamarine PRIVATE AQUAMARINE_HAS_LIBINPUT_PLUGINS)
-@@ -72,6 +80,9 @@
+@@ -72,6 +73,7 @@
  set_target_properties(aquamarine PROPERTIES VERSION ${AQUAMARINE_VERSION}
                                              SOVERSION 15)
  target_link_libraries(aquamarine OpenGL::EGL OpenGL::GLES3 PkgConfig::deps Threads::Threads)
-+if(AQUAMARINE_ANDROID)
-+  target_link_libraries(aquamarine android) # AHardwareBuffer_*
-+endif()
++target_link_libraries(aquamarine android) # AHardwareBuffer_*
  check_include_file("sys/timerfd.h" HAS_TIMERFD)
  pkg_check_modules(epoll IMPORTED_TARGET epoll-shim)
  if(NOT HAS_TIMERFD AND epoll_FOUND)
-@@ -131,6 +142,7 @@
+@@ -129,43 +131,6 @@
+ endif()
+ 
  configure_file(data/hwdata.hpp.in hwdata.hpp @ONLY)
+-
+-# tests
+-add_custom_target(tests)
+-
+-add_executable(simpleWindow "tests/SimpleWindow.cpp")
+-target_link_libraries(simpleWindow PRIVATE PkgConfig::deps aquamarine)
+-add_test(
+-  NAME "simpleWindow"
+-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
+-  COMMAND simpleWindow "simpleWindow")
+-add_dependencies(tests simpleWindow)
+-
+-add_executable(attachments "tests/Attachments.cpp")
+-target_link_libraries(attachments PRIVATE PkgConfig::deps aquamarine)
+-add_test(
+-  NAME "attachments"
+-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
+-  COMMAND attachments "attachments")
+-add_dependencies(tests attachments)
+-
+-add_executable(output "tests/Output.cpp")
+-target_include_directories(output PRIVATE "./src/include")
+-target_link_libraries(output PRIVATE PkgConfig::deps aquamarine)
+-add_test(
+-  NAME "output"
+-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
+-  COMMAND output "output")
+-add_dependencies(tests output)
+-
+-add_executable(commitThread "tests/CommitThread.cpp")
+-target_include_directories(commitThread PRIVATE "./src/backend/drm")
+-target_link_libraries(commitThread PRIVATE PkgConfig::deps aquamarine)
+-add_test(
+-  NAME "commitThread"
+-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
+-  COMMAND commitThread "commitThread")
+-add_dependencies(tests commitThread)
  
- # tests
-+if(NOT AQUAMARINE_ANDROID) # тесты тянут DRM-бэкенд
- add_custom_target(tests)
- 
- add_executable(simpleWindow "tests/SimpleWindow.cpp")
-@@ -167,6 +179,8 @@
-   COMMAND commitThread "commitThread")
- add_dependencies(tests commitThread)
- 
-+endif()
-+
  # Installation
  install(TARGETS aquamarine)
- install(DIRECTORY "include/aquamarine" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 diff --git a/include/aquamarine/allocator/Allocator.hpp b/include/aquamarine/allocator/Allocator.hpp
-index 2dc1ee5..acf7d0d 100644
 --- a/include/aquamarine/allocator/Allocator.hpp
 +++ b/include/aquamarine/allocator/Allocator.hpp
 @@ -17,6 +17,7 @@
@@ -95,7 +95,6 @@ index 2dc1ee5..acf7d0d 100644
      class IAllocator {
 diff --git a/include/aquamarine/allocator/Android.hpp b/include/aquamarine/allocator/Android.hpp
 new file mode 100644
-index 0000000..7dc36de
 --- /dev/null
 +++ b/include/aquamarine/allocator/Android.hpp
 @@ -0,0 +1,56 @@
@@ -157,7 +156,6 @@ index 0000000..7dc36de
 +}
 diff --git a/include/aquamarine/backend/Android.hpp b/include/aquamarine/backend/Android.hpp
 new file mode 100644
-index 0000000..c871175
 --- /dev/null
 +++ b/include/aquamarine/backend/Android.hpp
 @@ -0,0 +1,197 @@
@@ -359,7 +357,6 @@ index 0000000..c871175
 +    };
 +}
 diff --git a/include/aquamarine/backend/Backend.hpp b/include/aquamarine/backend/Backend.hpp
-index bd55c7c..926ebbc 100644
 --- a/include/aquamarine/backend/Backend.hpp
 +++ b/include/aquamarine/backend/Backend.hpp
 @@ -28,6 +28,7 @@
@@ -372,7 +369,6 @@ index bd55c7c..926ebbc 100644
      enum eBackendGPUDriver : uint32_t {
 diff --git a/src/allocator/Android.cpp b/src/allocator/Android.cpp
 new file mode 100644
-index 0000000..1c9d892
 --- /dev/null
 +++ b/src/allocator/Android.cpp
 @@ -0,0 +1,222 @@
@@ -599,7 +595,6 @@ index 0000000..1c9d892
 +    buffers.clear();
 +}
 diff --git a/src/backend/Backend.cpp b/src/backend/Backend.cpp
-index dbd7147..4dc4225 100644
 --- a/src/backend/Backend.cpp
 +++ b/src/backend/Backend.cpp
 @@ -3,6 +3,7 @@
@@ -618,67 +613,61 @@ index dbd7147..4dc4225 100644
          default: break;
      }
      return "invalid";
-@@ -75,6 +77,7 @@
+@@ -75,20 +77,10 @@
      backend->log(AQ_LOG_DEBUG, "Creating an Aquamarine backend!");
  
      for (auto const& b : backends) {
-+#ifndef AQUAMARINE_ANDROID
-         if (b.backendType == AQ_BACKEND_WAYLAND) {
-             auto ref = SP<CWaylandBackend>(new CWaylandBackend(backend));
-             backend->implementations.emplace_back(ref);
-@@ -89,10 +92,16 @@
-             for (auto const& r : ref) {
-                 backend->implementations.emplace_back(r);
-             }
--        } else if (b.backendType == AQ_BACKEND_HEADLESS) {
-+        } else
-+#endif
-+        if (b.backendType == AQ_BACKEND_HEADLESS) {
-             auto ref = SP<CHeadlessBackend>(new CHeadlessBackend(backend));
+-        if (b.backendType == AQ_BACKEND_WAYLAND) {
+-            auto ref = SP<CWaylandBackend>(new CWaylandBackend(backend));
++        if (b.backendType == AQ_BACKEND_ANDROID) {
++            auto ref = SP<CAndroidBackend>(new CAndroidBackend(backend));
              backend->implementations.emplace_back(ref);
              ref->self = ref;
-+        } else if (b.backendType == AQ_BACKEND_ANDROID) {
-+            auto ref = SP<CAndroidBackend>(new CAndroidBackend(backend));
-+            backend->implementations.emplace_back(ref);
-+            ref->self = ref;
-         } else if (b.backendType == AQ_BACKEND_NULL) {
-             auto ref = SP<CNullBackend>(new CNullBackend(backend));
+-        } else if (b.backendType == AQ_BACKEND_DRM) {
+-            auto ref = CDRMBackend::attempt(backend);
+-            if (ref.empty()) {
+-                backend->log(AQ_LOG_ERROR, "DRM Backend failed");
+-                continue;
+-            }
+-
+-            for (auto const& r : ref) {
+-                backend->implementations.emplace_back(r);
+-            }
+         } else if (b.backendType == AQ_BACKEND_HEADLESS) {
+             auto ref = SP<CHeadlessBackend>(new CHeadlessBackend(backend));
              backend->implementations.emplace_back(ref);
-@@ -161,6 +170,12 @@
+@@ -161,14 +153,9 @@
  
      // TODO: obviously change this when (if) we add different allocators.
      for (auto const& b : implementations) {
+-        if (b->drmFD() >= 0) {
+-            auto fd = reopenDRMNode(b->drmFD());
+-            if (fd < 0) {
+-                // this is critical, we cannot create an allocator properly
+-                log(AQ_LOG_CRITICAL, "Failed to create an allocator (reopenDRMNode failed)");
+-                return false;
+-            }
+-            primaryAllocator = CGBMAllocator::create(fd, self);
 +        if (b->type() == AQ_BACKEND_ANDROID) {
 +            // AHardwareBuffer (gralloc) allocator — GBM on this device does not exist
 +            primaryAllocator = b->preferredAllocator();
-+            break;
-+        }
-+#ifndef AQUAMARINE_ANDROID
-         if (b->drmFD() >= 0) {
-             auto fd = reopenDRMNode(b->drmFD());
-             if (fd < 0) {
-@@ -171,6 +186,7 @@
-             primaryAllocator = CGBMAllocator::create(fd, self);
              break;
          }
-+#endif
      }
- 
-     if (!primaryAllocator && (implementations.empty() || implementations.at(0)->type() != AQ_BACKEND_NULL)) {
-@@ -183,10 +199,12 @@
+@@ -183,11 +170,8 @@
          b->onReady();
      }
  
-+#ifndef AQUAMARINE_ANDROID
-     if (session)
-         session->onReady();
+-    if (session)
+-        session->onReady();
++    sessionFDs = {};
  
-     sessionFDs = session ? session->pollFDs() : std::vector<Hyprutils::Memory::CSharedPointer<SPollFD>>{};
-+#endif
- 
+-    sessionFDs = session ? session->pollFDs() : std::vector<Hyprutils::Memory::CSharedPointer<SPollFD>>{};
+-
      return true;
  }
-@@ -245,7 +263,7 @@
+ 
+@@ -245,7 +229,7 @@
  
  std::vector<SDRMFormat> Aquamarine::CBackend::getPrimaryRenderFormats() {
      for (auto const& b : implementations) {
@@ -687,27 +676,34 @@ index dbd7147..4dc4225 100644
              continue;
  
          return b->getRenderFormats();
-@@ -305,6 +323,9 @@
+@@ -305,24 +289,7 @@
  }
  
  void Aquamarine::CBackend::onNewGpu(std::string path) {
-+#ifdef AQUAMARINE_ANDROID
+-    const auto primary    = std::ranges::find_if(implementations, [](SP<IBackendImplementation> value) { return value->type() == Aquamarine::AQ_BACKEND_DRM; });
+-    const auto primaryDrm = primary != implementations.end() ? ((Aquamarine::CDRMBackend*)(*primary).get())->self.lock() : nullptr;
+-
+-    auto       ref = CDRMBackend::fromGpu(path, self.lock(), primaryDrm);
+-    if (!ref) {
+-        log(AQ_LOG_ERROR, std::format("DRM Backend failed for device {}", path));
+-        return;
+-    }
+-    if (!ref->start()) {
+-        log(AQ_LOG_ERROR, std::format("Couldn't start DRM Backend for device {}", path));
+-        return;
+-    }
+-
+-    implementations.emplace_back(ref);
+-    events.pollFDsChanged.emit();
+-
+-    ref->onReady();        // Renderer created here
+-    ref->recheckOutputs(); // Now we can recheck outputs
 +    log(AQ_LOG_ERROR, std::format("hotplugging GPUs is not supported on Android: {}", path));
-+#else
-     const auto primary    = std::ranges::find_if(implementations, [](SP<IBackendImplementation> value) { return value->type() == Aquamarine::AQ_BACKEND_DRM; });
-     const auto primaryDrm = primary != implementations.end() ? ((Aquamarine::CDRMBackend*)(*primary).get())->self.lock() : nullptr;
- 
-@@ -323,6 +344,7 @@
- 
-     ref->onReady();        // Renderer created here
-     ref->recheckOutputs(); // Now we can recheck outputs
-+#endif
  }
  
  // Yoinked from wlroots, render/allocator/allocator.c
 diff --git a/src/backend/android/Android.cpp b/src/backend/android/Android.cpp
 new file mode 100644
-index 0000000..8aefea2
 --- /dev/null
 +++ b/src/backend/android/Android.cpp
 @@ -0,0 +1,1148 @@

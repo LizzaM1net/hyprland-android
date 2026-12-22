@@ -2,7 +2,7 @@
 # it is the ws-egl tree in this repository.
 pkgname=ws-egl
 pkgver=1.0.0
-pkgrel=4
+pkgrel=5
 pkgdesc='Wayland EGL platform on the vendor EGL, AHardwareBuffer to dmabuf; glvnd vendor for glibc hosts'
 arch=(x86_64 aarch64)
 url='https://github.com/libhybris/libhybris'
@@ -11,7 +11,8 @@ depends=(glibc
          libglvnd
          wayland
          libhybris)
-makedepends=(cmake
+makedepends=(android-headers
+             cmake
              ninja
              python
              wayland-protocols)

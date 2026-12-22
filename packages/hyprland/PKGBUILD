@@ -5,7 +5,7 @@
 
 pkgname=(hyprland hyprpm)
 pkgver=0.57.2
-pkgrel=6
+pkgrel=8
 pkgdesc='a highly customizable dynamic tiling Wayland compositor'
 arch=(x86_64 aarch64)
 url="https://github.com/hyprwm/${pkgname^}"
@@ -28,6 +28,7 @@ depends=(cairo # libcairo.so
          libdrm # libdrm.so
          libei
          libglvnd
+         libhybris # libnativewindow.so AHardwareBuffer forwarder
          libinput # libinput.so
          libx11
          libxcb # libxcb-dri3.so libxcb-present.so libxcb-render.so libxcb-res.so libxcb-shm.so libxcb.so libxcb-xfixes.so libxcb-xinput.so
@@ -56,7 +57,8 @@ depends=(cairo # libcairo.so
          xcb-util-renderutil # libxcb-render-util.so
          xcb-util-wm # libxcb-ewmh.so  libxcb-icccm.so
          xorg-xwayland)
-makedepends=(cmake
+makedepends=(android-headers
+             cmake
              glaze
              hyprland-protocols
              hyprwayland-scanner
@@ -71,7 +73,7 @@ _archive="${pkgname^}-$pkgver"
 source=("$_archive.tar.gz::$url/releases/download/v$pkgver/source-v$pkgver.tar.gz"
         hyprland-phone.patch)
 sha256sums=('34dbec0738ab88c8228caf89385662688ab1601ea58fbe5c60a6b6ab383db46d'
-            'e25b3f4bc57a07a8772b8570b1a53cc3a277a70a74db4d04c32ef93632531df6')
+            '86b50bcca0a5568b6572f431279b16c282bb128b45e78c8e0319aa17645df4c7')
 
 prepare() {
 	ln -sf hyprland-source "$_archive"
@@ -86,9 +88,6 @@ prepare() {
 
 build() {
 	cd "$_archive"
-	# Phone backend in the patch is compiled under these macros.
-	export CXXFLAGS+=" -D__ANDROID__ -DAQUAMARINE_ANDROID"
-	export CFLAGS+=" -D__ANDROID__ -DAQUAMARINE_ANDROID"
 	make release PREFIX=/usr
 }
 

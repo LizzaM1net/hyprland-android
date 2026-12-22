@@ -1,0 +1,31 @@
+name: Build one package
+description: Install previous-layer artifacts if needed, build one packages/<name> tree, upload the result.
+
+inputs:
+  package:
+    description: Package directory name under packages/
+    required: true
+  artifacts:
+    description: Download pkg-* artifacts from earlier layers
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      if: inputs.artifacts == 'true'
+      with:
+        pattern: pkg-*
+        path: ${{ github.workspace }}/ci-artifacts
+        merge-multiple: true
+
+    - name: Build ${{ inputs.package }}
+      shell: bash
+      run: bash rootfs/ci-build-package.sh "${{ inputs.package }}" "${{ github.workspace }}/ci-artifacts"
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: pkg-${{ inputs.package }}
+        path: out/pkgs/${{ inputs.package }}/*.pkg.tar.*
+        if-no-files-found: error

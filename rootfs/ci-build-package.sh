@@ -1,13 +1,14 @@
 #!/bin/bash
 # Build one packages/<name> tree inside the alarm-rootfs CI image.
-# Local package dependencies are built first; repo dependencies come from pacman.
+# Packages from earlier CI layers are installed first when an artifact
+# directory is given. Remaining local dependencies are built next; repo
+# dependencies come from pacman.
 set -euo pipefail
 
 pkg="${1:?package directory name}"
+artifacts="${2:-}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 pkgdir="$root/packages/$pkg"
-ndk_ver=r29
-ndk_api=35
 
 if [[ ! -f "$pkgdir/PKGBUILD" ]]; then
   echo "no PKGBUILD in packages/$pkg" >&2
@@ -57,29 +58,6 @@ setup_builder() {
     sed -i 's/^CFLAGS="-march/CFLAGS="-D_Nonnull= -D_Nullable= -D_Null_unspecified= -march/' /etc/makepkg.conf
   fi
   sed -i 's/^#\?MAKEFLAGS=.*/MAKEFLAGS="-j2"/' /etc/makepkg.conf
-}
-
-setup_ndk() {
-  local zip="/tmp/android-ndk-${ndk_ver}-linux.zip"
-  local dest="/opt/android-ndk-${ndk_ver}"
-  if [[ ! -d "$dest/toolchains/llvm/prebuilt" ]]; then
-    curl -fsSL -o "$zip" "https://dl.google.com/android/repository/android-ndk-${ndk_ver}-linux.zip"
-    mkdir -p /opt
-    unzip -q "$zip" -d /opt
-    rm -f "$zip"
-  fi
-  local sysroot
-  sysroot="$(echo "$dest"/toolchains/llvm/prebuilt/*/sysroot)"
-  ln -sfn "$sysroot/usr/include/android" /usr/include/android
-  mkdir -p /usr/lib/ndk-stubs
-  ln -sfn "$sysroot/usr/lib/aarch64-linux-android/${ndk_api}/libandroid.so" /usr/lib/ndk-stubs/libandroid.so
-  ln -sfn "$sysroot/usr/lib/aarch64-linux-android/${ndk_api}/libnativewindow.so" /usr/lib/ndk-stubs/libnativewindow.so
-  if [[ -L /usr/lib/libandroid.so ]]; then
-    rm -f /usr/lib/libandroid.so
-  fi
-  if [[ -L /usr/lib/libnativewindow.so ]]; then
-    rm -f /usr/lib/libnativewindow.so
-  fi
 }
 
 # Directory name for a dependency token, if this repo builds it.
@@ -179,9 +157,33 @@ build_one() {
   built+=("$name")
 }
 
+install_artifacts() {
+  local artroot="$1"
+  local pkgs=()
+  local dir
+  [[ -n "$artroot" && -d "$artroot" ]] || return 0
+  shopt -s nullglob
+  pkgs=("$artroot"/*.pkg.tar.*)
+  if ((${#pkgs[@]} == 0)); then
+    for dir in "$artroot"/*/; do
+      pkgs+=("$dir"*.pkg.tar.*)
+    done
+  fi
+  ((${#pkgs[@]})) || return 0
+  echo "===== install ${#pkgs[@]} packages from previous layers ====="
+  pacman -U --noconfirm --needed "${pkgs[@]}"
+}
+
 setup_pacman
 setup_builder
-setup_ndk
+install_artifacts "$artifacts"
+# Leftover NDK stub symlinks would satisfy DT_NEEDED with empty functions.
+if [[ -L /usr/lib/libandroid.so ]]; then
+  rm -f /usr/lib/libandroid.so
+fi
+if [[ -L /usr/lib/libnativewindow.so ]]; then
+  rm -f /usr/lib/libnativewindow.so
+fi
 mkdir -p "$root/packages"
 chown -R builder:builder "$root/packages"
 build_one "$pkg"

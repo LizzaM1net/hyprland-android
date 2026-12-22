@@ -3,7 +3,7 @@
 
 pkgname=aquamarine
 pkgver=0.16.0
-pkgrel=2
+pkgrel=4
 pkgdesc='a very light linux rendering backend library'
 arch=(x86_64 aarch64)
 url="https://github.com/hyprwm/$pkgname"
@@ -15,19 +15,21 @@ depends=(libgcc
          libdisplay-info libdisplay-info.so
          libdrm # libdrm.so
          libglvnd libEGL.so
+         libhybris # libandroid.so AHardwareBuffer forwarder
          libinput # libinput.so
          pixman
          systemd-libs libudev.so
          wayland libwayland-client.so
          wayland-protocols)
-makedepends=(cmake
+makedepends=(android-headers
+             cmake
              hyprwayland-scanner)
 provides=("lib$pkgname.so")
 _archive="$pkgname-$pkgver"
 source=("$url/archive/v$pkgver/$_archive.tar.gz"
         aquamarine-phone.patch)
 sha256sums=('42339c3096c9de6582c0d71bc86b7e63334a3faf6a2b917d385ad093caf66c3c'
-            '648ebdc957e2b9d3d6baa3281f8908fc4161e346a1276b3c857876afa4f111ca')
+            '4d08ae7df69fb618a48a667705bc9d5794d42c9d1ec44da62371701a70a10385')
 
 prepare() {
 	patch -d "$_archive" -p1 < aquamarine-phone.patch
@@ -35,11 +37,10 @@ prepare() {
 
 build() {
 	cd "$_archive"
-	# AQUAMARINE_ANDROID: KMS node + libinput paths + AHardwareBuffer, no GBM/libseat.
+	# Phone backend: KMS node + libinput paths + AHardwareBuffer, no GBM/libseat.
 	cmake -B build \
 		-D CMAKE_INSTALL_PREFIX=/usr \
-		-D CMAKE_BUILD_TYPE=Release \
-		-D AQUAMARINE_ANDROID=ON
+		-D CMAKE_BUILD_TYPE=Release
 	cmake --build build
 }
 

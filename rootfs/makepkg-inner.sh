@@ -43,30 +43,20 @@ if [[ -d /tmp/pkg-src ]]; then
 fi
 chown -R builder:builder /home/builder/packages
 
-# NDK headers and stub libraries. Only the android/ include tree is exposed,
-# so glibc's own headers stay in front.
-ln -sfn /ndk-sysroot/usr/include/android /usr/include/android
-# Only the two Android stub libraries. The NDK directory also contains a
-# bionic libc.so, and putting that on the link path replaces glibc.
-mkdir -p /usr/lib/ndk-stubs
-ln -sfn /ndk-sysroot/usr/lib/aarch64-linux-android/35/libandroid.so /usr/lib/ndk-stubs/libandroid.so
-ln -sfn /ndk-sysroot/usr/lib/aarch64-linux-android/35/libnativewindow.so /usr/lib/ndk-stubs/libnativewindow.so
 # /usr/lib/libandroid.so and libnativewindow.so are the libhybris forwarders.
-# The NDK files are empty stubs; a symlink here would satisfy DT_NEEDED with
-# a function that returns without doing anything. Only a leftover symlink is
-# removed — a real forwarder installed by the libhybris package stays.
+# An NDK stub left as a symlink would satisfy DT_NEEDED with a function that
+# returns without doing anything. Only a leftover symlink is removed.
 if [[ -L /usr/lib/libandroid.so ]]; then
   rm -f /usr/lib/libandroid.so
 fi
 if [[ -L /usr/lib/libnativewindow.so ]]; then
   rm -f /usr/lib/libnativewindow.so
 fi
-# NDK nullability qualifiers are not macros in glibc's cdefs.h.
+# Android NDK nullability qualifiers are not macros in glibc's cdefs.h.
 if ! grep -q -- '-D_Nonnull=' /etc/makepkg.conf; then
   sed -i 's/^CFLAGS="-march/CFLAGS="-D_Nonnull= -D_Nullable= -D_Null_unspecified= -march/' /etc/makepkg.conf
 fi
-# -L/usr/lib/ndk-stubs is searched before /usr/lib, so it would link the stubs
-# even after the forwarders are installed.
+# A leftover -L/usr/lib/ndk-stubs would link empty NDK stubs before the forwarders.
 sed -i 's|-L/usr/lib/ndk-stubs ||g' /etc/makepkg.conf
 # qtdeclarative's C++ files get the compiler OOM-killed at the default job
 # count. Two compiles at a time stays inside the container memory limit.
@@ -95,7 +85,7 @@ run() {
   pacman -U --noconfirm "${pkgs[@]}" || exit 1
 }
 
-for p in hypr-udev-rules libhybris ws-egl aquamarine hyprtoolkit hyprland-guiutils hyprpaper hyprland \
+for p in hypr-udev-rules android-headers libhybris ws-egl aquamarine hyprtoolkit hyprland-guiutils hyprpaper hyprland \
          qt6-base qt6-shadertools qt6-declarative quickshell; do
   run "$p"
 done

@@ -2,7 +2,7 @@
 
 pkgname=hyprtoolkit
 pkgver=0.8.0
-pkgrel=2
+pkgrel=3
 pkgdesc='A modern C++ Wayland-native GUI toolkit'
 arch=(x86_64 aarch64)
 url="https://github.com/hyprwm/$pkgname"
@@ -33,7 +33,7 @@ _archive="$pkgname-$pkgver"
 source=("$url/archive/v$pkgver/$_archive.tar.gz"
         hyprtoolkit-phone.patch)
 sha256sums=('9dc546ec22210bd0a3a3b4b0dff9418fd322ab63b9a8f6205e81fef302e1b8f3'
-            '84455fffe144d0c16c7bfbe5fad84c1540ba297d56bb31f8c975392971e2c6e8')
+            'a98ef5efd285f39b81ef7996ecd40f78ae64a677fd8a633c08ddc97c2d30bfc4')
 
 prepare() {
 	patch -d "$_archive" -p1 < hyprtoolkit-phone.patch
@@ -41,8 +41,6 @@ prepare() {
 
 build() {
 	cd "$_archive"
-	# The patch's EGL_DEFAULT_DISPLAY and AHardwareBuffer allocator sit behind __ANDROID__.
-	export CXXFLAGS+=" -D__ANDROID__"
 	local cmake_options=(
 		-D CMAKE_BUILD_TYPE=None
 		-D CMAKE_INSTALL_PREFIX=/usr

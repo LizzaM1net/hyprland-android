@@ -1,8 +1,7 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index ee86401..2cffa71 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -96,7 +96,10 @@ endif()
+@@ -96,7 +96,10 @@
  
  add_compile_definitions(HYPRLAND_VERSION="${HYPRLAND_VERSION}")
  
@@ -14,7 +13,7 @@ index ee86401..2cffa71 100644
  
  set(CMAKE_CXX_STANDARD 26)
  set(CXX_STANDARD_REQUIRED ON)
-@@ -294,6 +297,11 @@ pkg_search_module(LUA REQUIRED IMPORTED_TARGET GLOBAL lua55 lua5.5 lua-55 lua-5.
+@@ -294,6 +297,11 @@
  find_package(hyprwayland-scanner 0.3.10 REQUIRED)
  
  file(GLOB_RECURSE SRCFILES "src/*.cpp")
@@ -26,7 +25,7 @@ index ee86401..2cffa71 100644
  get_filename_component(FULL_MAIN_PATH ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp ABSOLUTE)
  list(REMOVE_ITEM SRCFILES "${FULL_MAIN_PATH}")
  
-@@ -534,7 +542,8 @@ endfunction()
+@@ -534,7 +542,8 @@
  if(TARGET OpenGL::GL)
    target_link_libraries(hyprland_lib PUBLIC OpenGL::EGL OpenGL::GL glslang::glslang glslang::glslang-default-resource-limits glslang::SPIRV Threads::Threads)
  else()
@@ -37,10 +36,9 @@ index ee86401..2cffa71 100644
  
  pkg_check_modules(hyprland_protocols_dep REQUIRED hyprland-protocols>=0.8.0)
 diff --git a/scripts/generateShaderIncludes.sh b/scripts/generateShaderIncludes.sh
-index 688ab08..2336fd5 100755
 --- a/scripts/generateShaderIncludes.sh
 +++ b/scripts/generateShaderIncludes.sh
-@@ -18,10 +18,11 @@ echo 'std::ranges::sort(shaders, {}, [](auto pair) { return pair.first; });' >>
+@@ -18,10 +18,11 @@
  echo 'return shaders;' >> ./src/render/shaders/Shaders.hpp
  echo '}(std::to_array<std::pair<std::string_view, std::string_view>>({' >> ./src/render/shaders/Shaders.hpp
  
@@ -54,35 +52,28 @@ index 688ab08..2336fd5 100755
  	echo "#include \"./${filename}.inc\"" >> ./src/render/shaders/Shaders.hpp
  	echo "}," >> ./src/render/shaders/Shaders.hpp
 diff --git a/src/Compositor.cpp b/src/Compositor.cpp
-index 63a5d77..e109b96 100644
 --- a/src/Compositor.cpp
 +++ b/src/Compositor.cpp
-@@ -315,15 +315,23 @@ void CCompositor::initServer(std::string socketName, int socketFd) {
+@@ -315,14 +315,12 @@
  
      std::vector<Aquamarine::SBackendImplementationOptions> implementations;
      Aquamarine::SBackendImplementationOptions              option;
-+#if defined(__ANDROID__) || defined(AQUAMARINE_ANDROID)
+-    option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_HEADLESS;
 +    // Android: собственный бэкенд aquamarine (KMS + libinput + gralloc); DRM/wayland-бэкенды не собираются
 +    option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_ANDROID;
-+    option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_MANDATORY;
-+    implementations.emplace_back(option);
-+#endif
-     option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_HEADLESS;
      option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_MANDATORY;
      implementations.emplace_back(option);
-+#ifndef AQUAMARINE_ANDROID
-     option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_DRM;
-     option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_IF_AVAILABLE;
+-    option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_DRM;
+-    option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_IF_AVAILABLE;
+-    implementations.emplace_back(option);
+-    option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_WAYLAND;
+-    option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_FALLBACK;
++    option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_HEADLESS;
++    option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_MANDATORY;
      implementations.emplace_back(option);
-     option.backendType        = Aquamarine::eBackendType::AQ_BACKEND_WAYLAND;
-     option.backendRequestMode = Aquamarine::eBackendRequestMode::AQ_BACKEND_REQUEST_FALLBACK;
-     implementations.emplace_back(option);
-+#endif
  
      m_aqBackend = CBackend::create(implementations, options);
- 
 diff --git a/src/desktop/state/FadingOutState.cpp b/src/desktop/state/FadingOutState.cpp
-index a0f453b..8759696 100644
 --- a/src/desktop/state/FadingOutState.cpp
 +++ b/src/desktop/state/FadingOutState.cpp
 @@ -2,14 +2,18 @@
@@ -104,7 +95,7 @@ index a0f453b..8759696 100644
      m_tickListener = Event::bus()->m_events.tick.listen([this] { cleanup(); });
  }
  
-@@ -24,20 +28,37 @@ void CFadingOutState::add(SP<IFadeout> fadeout) {
+@@ -24,20 +28,37 @@
      m_fadeouts.emplace_back(fadeout);
  }
  
@@ -151,10 +142,9 @@ index a0f453b..8759696 100644
  
  void CFadingOutState::clear() {
 diff --git a/src/desktop/state/FadingOutState.hpp b/src/desktop/state/FadingOutState.hpp
-index 508c09d..de2bef1 100644
 --- a/src/desktop/state/FadingOutState.hpp
 +++ b/src/desktop/state/FadingOutState.hpp
-@@ -19,11 +19,13 @@ namespace Desktop {
+@@ -19,11 +19,13 @@
          const std::vector<SP<IFadeout>>& fadeouts() const;
  
          void                             add(SP<IFadeout> fadeout);
@@ -171,10 +161,9 @@ index 508c09d..de2bef1 100644
          std::vector<SP<IFadeout>> m_fadeouts;
          CHyprSignalListener       m_tickListener;
 diff --git a/src/desktop/view/Popup.cpp b/src/desktop/view/Popup.cpp
-index f41f5eb..456b876 100644
 --- a/src/desktop/view/Popup.cpp
 +++ b/src/desktop/view/Popup.cpp
-@@ -652,22 +652,25 @@ size_t CPopup::countChildren(bool onlyMapped) const {
+@@ -652,22 +652,25 @@
  }
  
  SP<CPopup> CPopup::at(const Vector2D& globalCoords, bool allowsInput) {
@@ -207,7 +196,7 @@ index f41f5eb..456b876 100644
          if (!p)
              continue;
  
-@@ -685,20 +688,19 @@ SP<CPopup> CPopup::at(const Vector2D& globalCoords, bool allowsInput) {
+@@ -685,20 +688,19 @@
  
              const auto BOX = CBox{p->coordsGlobal() + offset, size};
              if (BOX.containsPoint(globalCoords)) {
@@ -234,10 +223,9 @@ index f41f5eb..456b876 100644
  
  bool CPopup::inert() const {
 diff --git a/src/ipc/s1/S1.cpp b/src/ipc/s1/S1.cpp
-index 76f2e9b..9c4e7b5 100644
 --- a/src/ipc/s1/S1.cpp
 +++ b/src/ipc/s1/S1.cpp
-@@ -145,7 +145,7 @@ SResponse CSocket1::dispatchBatch(std::string request, pid_t pid) {
+@@ -145,7 +145,7 @@
              if (i < request.size() && (request[i + 1] == '\\' || request[i + 1] == ';'))
                  ++i;
              else
@@ -247,39 +235,29 @@ index 76f2e9b..9c4e7b5 100644
          parsedCommand << request[i];
      }
 diff --git a/src/output/Monitor.cpp b/src/output/Monitor.cpp
-index 7775fca..a0ff969 100644
 --- a/src/output/Monitor.cpp
 +++ b/src/output/Monitor.cpp
-@@ -802,7 +802,14 @@ bool CMonitor::applyMonitorRule(Config::CMonitorRule&& pMonitorRule) {
+@@ -802,7 +802,9 @@
      m_customDrmMode = {};
      m_currentMode   = nullptr;
  
 -    const auto initialFormat = m_drmFormat != DRM_FORMAT_INVALID ? m_drmFormat : DRM_FORMAT_XRGB8888;
 +    // Android gralloc cannot allocate XRGB8888 (byte-order B,G,R). Mode tests allocate the
 +    // swapchain with this format; XRGB here rejects every mode. XBGR8888 is RGBA/RGBX in memory.
-+    const auto initialFormat = m_drmFormat != DRM_FORMAT_INVALID ? m_drmFormat :
-+#if defined(__ANDROID__)
-+        DRM_FORMAT_XBGR8888;
-+#else
-+        DRM_FORMAT_XRGB8888;
-+#endif
++    const auto initialFormat = m_drmFormat != DRM_FORMAT_INVALID ? m_drmFormat : DRM_FORMAT_XBGR8888;
      m_output->state->setFormat(initialFormat);
      m_prevDrmFormat = m_drmFormat;
      m_drmFormat     = initialFormat;
-@@ -924,7 +931,11 @@ bool CMonitor::applyMonitorRule(Config::CMonitorRule&& pMonitorRule) {
+@@ -924,7 +926,7 @@
      m_output->state->setMaxBpc(RULE->m_enable10bit ? 10 : 8);
  
      static constexpr auto formats10bit = std::to_array<uint32_t>({DRM_FORMAT_XRGB2101010, DRM_FORMAT_XBGR2101010});
-+#if defined(__ANDROID__)
+-    static constexpr auto formats8bit  = std::to_array<uint32_t>({DRM_FORMAT_XRGB8888, DRM_FORMAT_XBGR8888});
 +    static constexpr auto formats8bit = std::to_array<uint32_t>({DRM_FORMAT_XBGR8888, DRM_FORMAT_ABGR8888});
-+#else
-     static constexpr auto formats8bit  = std::to_array<uint32_t>({DRM_FORMAT_XRGB8888, DRM_FORMAT_XBGR8888});
-+#endif
  
      const bool            set10bit = RULE->m_enable10bit && trySetFormat(formats10bit);
      if (!set10bit)
 diff --git a/src/protocols/Viewporter.hpp b/src/protocols/Viewporter.hpp
-index d967da7..fc2b234 100644
 --- a/src/protocols/Viewporter.hpp
 +++ b/src/protocols/Viewporter.hpp
 @@ -3,7 +3,7 @@
@@ -292,33 +270,27 @@ index d967da7..fc2b234 100644
  
  class CWLSurfaceResource;
 diff --git a/src/render/OpenGL.cpp b/src/render/OpenGL.cpp
-index cb2801c..771bfe5 100644
 --- a/src/render/OpenGL.cpp
 +++ b/src/render/OpenGL.cpp
-@@ -1,5 +1,9 @@
+@@ -1,5 +1,7 @@
  #include <GLES3/gl32.h>
  #include <cstdint>
-+#if defined(__ANDROID__)
 +#include <android/hardware_buffer.h>
 +#include <dlfcn.h>
-+#endif
  #include <hyprgraphics/color/Color.hpp>
  #include <hyprutils/memory/SharedPtr.hpp>
  #include <hyprutils/memory/UniquePtr.hpp>
-@@ -166,7 +170,12 @@ void CHyprOpenGLImpl::initEGL(bool gbm) {
+@@ -166,7 +168,8 @@
  
      attrs.push_back(EGL_NONE);
  
-+#if defined(__ANDROID__)
+-    m_eglDisplay = m_proc.eglGetPlatformDisplayEXT(gbm ? EGL_PLATFORM_GBM_KHR : EGL_PLATFORM_DEVICE_EXT, gbm ? m_gbmDevice : m_eglDevice, attrs.data());
 +    (void)gbm;
 +    m_eglDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-+#else
-     m_eglDisplay = m_proc.eglGetPlatformDisplayEXT(gbm ? EGL_PLATFORM_GBM_KHR : EGL_PLATFORM_DEVICE_EXT, gbm ? m_gbmDevice : m_eglDevice, attrs.data());
-+#endif
      if (m_eglDisplay == EGL_NO_DISPLAY)
          RASSERT(false, "EGL: failed to create a platform display");
  
-@@ -304,11 +313,17 @@ CHyprOpenGLImpl::CHyprOpenGLImpl() : m_drmFD(g_pCompositor->m_drmRenderNode.fd >
+@@ -304,11 +307,17 @@
      loadGLProc(&m_proc.glEGLImageTargetRenderbufferStorageOES, "glEGLImageTargetRenderbufferStorageOES");
      loadGLProc(&m_proc.eglCreateImageKHR, "eglCreateImageKHR");
      loadGLProc(&m_proc.eglDestroyImageKHR, "eglDestroyImageKHR");
@@ -340,28 +312,45 @@ index cb2801c..771bfe5 100644
      loadGLProc(&m_proc.eglCreateSyncKHR, "eglCreateSyncKHR");
      loadGLProc(&m_proc.eglDestroySyncKHR, "eglDestroySyncKHR");
      loadGLProc(&m_proc.eglDupNativeFenceFDANDROID, "eglDupNativeFenceFDANDROID");
-@@ -338,6 +353,12 @@ CHyprOpenGLImpl::CHyprOpenGLImpl() : m_drmFD(g_pCompositor->m_drmRenderNode.fd >
+@@ -337,34 +346,10 @@
+ 
      RASSERT(eglBindAPI(EGL_OPENGL_ES_API) != EGL_FALSE, "Couldn't bind to EGL's opengl ES API. This means your gpu driver f'd up. This is not a hyprland issue.");
  
-     bool success = false;
-+#if defined(__ANDROID__)
+-    bool success = false;
+-    if (EGLEXTENSIONS.contains("EXT_platform_device") || !m_proc.eglQueryDevicesEXT || !m_proc.eglQueryDeviceStringEXT) {
+-        m_eglDevice = eglDeviceFromDRMFD(m_drmFD);
 +    // Android: EGL-дисплей — системный libEGL с драйвером устройства (EGL_DEFAULT_DISPLAY), см. initEGL().
 +    // Ни EXT_platform_device, ни KHR_platform_gbm драйвер не предоставляет.
 +    initEGL(false);
-+    success = true;
-+#else
-     if (EGLEXTENSIONS.contains("EXT_platform_device") || !m_proc.eglQueryDevicesEXT || !m_proc.eglQueryDeviceStringEXT) {
-         m_eglDevice = eglDeviceFromDRMFD(m_drmFD);
  
-@@ -364,6 +385,7 @@ CHyprOpenGLImpl::CHyprOpenGLImpl() : m_drmFD(g_pCompositor->m_drmRenderNode.fd >
-     }
- 
-     RASSERT(success, "EGL does not support KHR_platform_gbm or EXT_platform_device, this is an issue with your gpu driver.");
-+#endif
- 
+-        if (m_eglDevice != EGL_NO_DEVICE_EXT) {
+-            success = true;
+-            initEGL(false);
+-        }
+-    }
+-
+-    if (!success) {
+-        LOG(Log::WARN, "EGL: EXT_platform_device or EGL_EXT_device_query not supported, using gbm");
+-        if (EGLEXTENSIONS.contains("KHR_platform_gbm")) {
+-            success = true;
+-            m_gbmFD = CFileDescriptor{openRenderNode(m_drmFD)};
+-            if (!m_gbmFD.isValid())
+-                RASSERT(false, "Couldn't open a gbm fd");
+-
+-            m_gbmDevice = gbm_create_device(m_gbmFD.get());
+-            if (!m_gbmDevice)
+-                RASSERT(false, "Couldn't open a gbm device");
+-
+-            initEGL(true);
+-        }
+-    }
+-
+-    RASSERT(success, "EGL does not support KHR_platform_gbm or EXT_platform_device, this is an issue with your gpu driver.");
+-
      auto* const EXTENSIONS = rc<const char*>(glGetString(GL_EXTENSIONS));
      RASSERT(EXTENSIONS, "Couldn't retrieve openGL extensions!");
-@@ -475,8 +497,8 @@ CHyprOpenGLImpl::~CHyprOpenGLImpl() {
+ 
+@@ -475,8 +460,8 @@
  std::optional<std::vector<uint64_t>> CHyprOpenGLImpl::getModsForFormat(EGLint format) {
      // TODO: return std::expected when clang supports it
  
@@ -372,11 +361,10 @@ index cb2801c..771bfe5 100644
  
      EGLint len = 0;
      if (!m_proc.eglQueryDmaBufModifiersEXT(m_eglDisplay, format, 0, nullptr, nullptr, &len)) {
-@@ -521,11 +543,92 @@ std::optional<std::vector<uint64_t>> CHyprOpenGLImpl::getModsForFormat(EGLint fo
+@@ -521,11 +506,88 @@
      return result;
  }
  
-+#if defined(__ANDROID__)
 +// В NDK нет system/graphics.h (native_handle_t) и AHardwareBuffer_getNativeHandle (VNDK): раскладка структуры
 +// совпадает с AOSP, функция достаётся dlsym'ом из libnativewindow.so (как в аллокаторе aquamarine).
 +struct AndroidNativeHandle {
@@ -442,14 +430,12 @@ index cb2801c..771bfe5 100644
 +    AHardwareBuffer_release(ahb);
 +    return ok;
 +}
-+#endif
 +
  void CHyprOpenGLImpl::initDRMFormats() {
      const auto DISABLE_MODS = Env::envEnabled("HYPRLAND_EGL_NO_MODIFIERS");
      if (DISABLE_MODS)
          LOG(Log::WARN, "HYPRLAND_EGL_NO_MODIFIERS set, disabling modifiers");
  
-+#if defined(__ANDROID__)
 +    // Android: мобильные драйверы (PowerVR) импортируют dmabuf через EGL_LINUX_DMA_BUF_EXT, но НЕ заявляют
 +    // EXT_image_dma_buf_import и не предоставляют eglQueryDmaBufFormatsEXT. Проверяем реальным тестовым
 +    // импортом и при успехе включаем dmabuf-путь (см. NOTES.md).
@@ -460,16 +446,17 @@ index cb2801c..771bfe5 100644
 +        } else
 +            LOG(Log::WARN, "EGL: test dmabuf import failed, DMABUFs stay disabled");
 +    }
-+#endif
 +
      if (!m_exts.EXT_image_dma_buf_import) {
          LOG(Log::ERR, "EGL: No dmabuf import, DMABufs will not work.");
          return;
-@@ -534,9 +637,20 @@ void CHyprOpenGLImpl::initDRMFormats() {
+@@ -534,9 +596,14 @@
      std::vector<EGLint> formats;
  
      if (!m_exts.EXT_image_dma_buf_import_modifiers || !m_proc.eglQueryDmaBufFormatsEXT) {
-+#if defined(__ANDROID__)
+-        formats.push_back(DRM_FORMAT_ARGB8888);
+-        formats.push_back(DRM_FORMAT_XRGB8888);
+-        LOG(Log::WARN, "EGL: No mod support");
 +        // Сканаут/клиенты: AHardwareBuffer 8888/565 (подтверждено импортом). BGRA/XRGB из NDK нет.
 +        // AB4H: GLES FBO RGBA16F работает; linux-dmabuf импорт AB4H на PowerVR падает. В списке только
 +        // чтобы fp16Supported() был true (внутренний glTexImage2D workbuffer). Сканаут остаётся 8888.
@@ -478,19 +465,13 @@ index cb2801c..771bfe5 100644
 +        formats.push_back(DRM_FORMAT_RGB565);
 +        formats.push_back(DRM_FORMAT_ABGR16161616F);
 +        LOG(Log::WARN, "EGL: No mod support, using hardcoded Android format table (AHardwareBuffer + AB4H for FP16 workbuffers)");
-+#else
-         formats.push_back(DRM_FORMAT_ARGB8888);
-         formats.push_back(DRM_FORMAT_XRGB8888);
-         LOG(Log::WARN, "EGL: No mod support");
-+#endif
      } else {
          EGLint len = 0;
          if (!m_proc.eglQueryDmaBufFormatsEXT(m_eglDisplay, 0, nullptr, &len)) {
 diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
-index a748a54..bb5712d 100644
 --- a/src/render/Renderer.cpp
 +++ b/src/render/Renderer.cpp
-@@ -2352,8 +2352,17 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
+@@ -2352,8 +2352,17 @@
      CScopeGuard renderingGuard([pMonitor] { pMonitor->m_renderingActive = false; });
  
      // Most frames have no fading-out windows or layers for this monitor.
@@ -511,10 +492,9 @@ index a748a54..bb5712d 100644
      // TODO: this is getting called with extents being 0,0,0,0 should it be?
      // potentially can save on resources.
 diff --git a/src/state/MonitorState.cpp b/src/state/MonitorState.cpp
-index a556c63..7f68308 100644
 --- a/src/state/MonitorState.cpp
 +++ b/src/state/MonitorState.cpp
-@@ -82,6 +82,11 @@ static void checkDefaultCursorWarp(PHLMONITOR monitor) {
+@@ -82,6 +82,11 @@
      if (firstLaunch) {
          firstLaunch = false;
          Pointer::pointerController()->warpTo(POS, true);
@@ -528,7 +508,6 @@ index a556c63..7f68308 100644
      }
 diff --git a/src/xwayland/XWaylandNoop.cpp b/src/xwayland/XWaylandNoop.cpp
 new file mode 100644
-index 0000000..b4c532a
 --- /dev/null
 +++ b/src/xwayland/XWaylandNoop.cpp
 @@ -0,0 +1,19 @@

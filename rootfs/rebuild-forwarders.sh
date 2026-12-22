@@ -1,10 +1,14 @@
 #!/bin/bash
 # Rebuild libhybris (bionic linker + the glibc AHardwareBuffer forwarders)
 # and ws-egl (android_dlopen goes through libhybris). Run inside the aarch64
-# chroot, with /work bound to this repository and /ndk-sysroot mounted.
+# chroot, with /work bound to this repository. android-headers must already
+# be installed: ws-egl includes <android/hardware_buffer.h>.
 set -euo pipefail
 
-ln -sfn /ndk-sysroot/usr/include/android /usr/include/android
+if [[ ! -f /usr/include/android/hardware_buffer.h ]]; then
+	echo "android-headers is not installed: /usr/include/android/hardware_buffer.h is missing" >&2
+	exit 1
+fi
 # The NDK stubs currently occupy these names. pacman will not replace a file
 # it does not own, so the symlink has to be gone before the new package.
 if [[ -L /usr/lib/libandroid.so || -L /usr/lib/libnativewindow.so ]]; then

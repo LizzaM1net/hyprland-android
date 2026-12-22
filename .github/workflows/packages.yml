@@ -6,32 +6,55 @@ on:
       - 'packages/**'
       - 'ws-egl/**'
       - 'rootfs/ci-build-package.sh'
+      - 'rootfs/ci-discover-layers.py'
       - '.github/workflows/packages.yml'
+      - '.github/actions/build-package/**'
   pull_request:
     paths:
       - 'packages/**'
       - 'ws-egl/**'
       - 'rootfs/ci-build-package.sh'
+      - 'rootfs/ci-discover-layers.py'
       - '.github/workflows/packages.yml'
+      - '.github/actions/build-package/**'
   workflow_dispatch:
 
 jobs:
-  # New package: add packages/<name>/PKGBUILD. This job picks up every such directory.
+  # New package: add packages/<name>/PKGBUILD. Discover reads depends and
+  # makedepends, then fills these layer slots. GitHub needs a fixed job
+  # chain, so empty layers are skipped. Raise MAX_LAYERS and add a slot
+  # here if the graph grows past 8.
   discover:
     runs-on: ubuntu-latest
     outputs:
-      packages: ${{ steps.list.outputs.packages }}
+      layer_count: ${{ steps.layers.outputs.layer_count }}
+      layer0: ${{ steps.layers.outputs.layer0 }}
+      layer1: ${{ steps.layers.outputs.layer1 }}
+      layer2: ${{ steps.layers.outputs.layer2 }}
+      layer3: ${{ steps.layers.outputs.layer3 }}
+      layer4: ${{ steps.layers.outputs.layer4 }}
+      layer5: ${{ steps.layers.outputs.layer5 }}
+      layer6: ${{ steps.layers.outputs.layer6 }}
+      layer7: ${{ steps.layers.outputs.layer7 }}
+      prior0: ${{ steps.layers.outputs.prior0 }}
+      prior1: ${{ steps.layers.outputs.prior1 }}
+      prior2: ${{ steps.layers.outputs.prior2 }}
+      prior3: ${{ steps.layers.outputs.prior3 }}
+      prior4: ${{ steps.layers.outputs.prior4 }}
+      prior5: ${{ steps.layers.outputs.prior5 }}
+      prior6: ${{ steps.layers.outputs.prior6 }}
+      prior7: ${{ steps.layers.outputs.prior7 }}
     steps:
       - uses: actions/checkout@v4
 
-      - id: list
-        run: |
-          packages=$(python3 -c 'import json, pathlib; print(json.dumps(sorted(p.parent.name for p in pathlib.Path("packages").glob("*/PKGBUILD"))))')
-          echo "packages=$packages" >> "$GITHUB_OUTPUT"
-          echo "$packages"
+      - id: layers
+        env:
+          MAX_LAYERS: "8"
+        run: python3 rootfs/ci-discover-layers.py
 
-  build:
+  layer0:
     needs: discover
+    if: needs.discover.outputs.layer0 != '[]'
     runs-on: ubuntu-26.04-arm
     container:
       image: ghcr.io/lizzam1net/alarm-rootfs:latest
@@ -41,15 +64,150 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: ${{ fromJson(needs.discover.outputs.packages) }}
+        package: ${{ fromJson(needs.discover.outputs.layer0 == '[]' && '["__idle__"]' || needs.discover.outputs.layer0) }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Build ${{ matrix.package }}
-        run: bash rootfs/ci-build-package.sh "${{ matrix.package }}"
-
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/build-package
         with:
-          name: pkg-${{ matrix.package }}
-          path: out/pkgs/${{ matrix.package }}/*.pkg.tar.*
-          if-no-files-found: error
+          package: ${{ matrix.package }}
+          artifacts: ${{ needs.discover.outputs.prior0 }}
+
+  layer1:
+    needs: [discover, layer0]
+    if: ${{ always() && needs.discover.result == 'success' && (needs.layer0.result == 'success' || needs.layer0.result == 'skipped') && needs.discover.outputs.layer1 != '[]' }}
+    runs-on: ubuntu-26.04-arm
+    container:
+      image: ghcr.io/lizzam1net/alarm-rootfs:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(needs.discover.outputs.layer1 == '[]' && '["__idle__"]' || needs.discover.outputs.layer1) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-package
+        with:
+          package: ${{ matrix.package }}
+          artifacts: ${{ needs.discover.outputs.prior1 }}
+
+  layer2:
+    needs: [discover, layer1]
+    if: ${{ always() && needs.discover.result == 'success' && (needs.layer1.result == 'success' || needs.layer1.result == 'skipped') && needs.discover.outputs.layer2 != '[]' }}
+    runs-on: ubuntu-26.04-arm
+    container:
+      image: ghcr.io/lizzam1net/alarm-rootfs:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(needs.discover.outputs.layer2 == '[]' && '["__idle__"]' || needs.discover.outputs.layer2) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-package
+        with:
+          package: ${{ matrix.package }}
+          artifacts: ${{ needs.discover.outputs.prior2 }}
+
+  layer3:
+    needs: [discover, layer2]
+    if: ${{ always() && needs.discover.result == 'success' && (needs.layer2.result == 'success' || needs.layer2.result == 'skipped') && needs.discover.outputs.layer3 != '[]' }}
+    runs-on: ubuntu-26.04-arm
+    container:
+      image: ghcr.io/lizzam1net/alarm-rootfs:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(needs.discover.outputs.layer3 == '[]' && '["__idle__"]' || needs.discover.outputs.layer3) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-package
+        with:
+          package: ${{ matrix.package }}
+          artifacts: ${{ needs.discover.outputs.prior3 }}
+
+  layer4:
+    needs: [discover, layer3]
+    if: ${{ always() && needs.discover.result == 'success' && (needs.layer3.result == 'success' || needs.layer3.result == 'skipped') && needs.discover.outputs.layer4 != '[]' }}
+    runs-on: ubuntu-26.04-arm
+    container:
+      image: ghcr.io/lizzam1net/alarm-rootfs:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(needs.discover.outputs.layer4 == '[]' && '["__idle__"]' || needs.discover.outputs.layer4) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-package
+        with:
+          package: ${{ matrix.package }}
+          artifacts: ${{ needs.discover.outputs.prior4 }}
+
+  layer5:
+    needs: [discover, layer4]
+    if: ${{ always() && needs.discover.result == 'success' && (needs.layer4.result == 'success' || needs.layer4.result == 'skipped') && needs.discover.outputs.layer5 != '[]' }}
+    runs-on: ubuntu-26.04-arm
+    container:
+      image: ghcr.io/lizzam1net/alarm-rootfs:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(needs.discover.outputs.layer5 == '[]' && '["__idle__"]' || needs.discover.outputs.layer5) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-package
+        with:
+          package: ${{ matrix.package }}
+          artifacts: ${{ needs.discover.outputs.prior5 }}
+
+  layer6:
+    needs: [discover, layer5]
+    if: ${{ always() && needs.discover.result == 'success' && (needs.layer5.result == 'success' || needs.layer5.result == 'skipped') && needs.discover.outputs.layer6 != '[]' }}
+    runs-on: ubuntu-26.04-arm
+    container:
+      image: ghcr.io/lizzam1net/alarm-rootfs:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(needs.discover.outputs.layer6 == '[]' && '["__idle__"]' || needs.discover.outputs.layer6) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-package
+        with:
+          package: ${{ matrix.package }}
+          artifacts: ${{ needs.discover.outputs.prior6 }}
+
+  layer7:
+    needs: [discover, layer6]
+    if: ${{ always() && needs.discover.result == 'success' && (needs.layer6.result == 'success' || needs.layer6.result == 'skipped') && needs.discover.outputs.layer7 != '[]' }}
+    runs-on: ubuntu-26.04-arm
+    container:
+      image: ghcr.io/lizzam1net/alarm-rootfs:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(needs.discover.outputs.layer7 == '[]' && '["__idle__"]' || needs.discover.outputs.layer7) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-package
+        with:
+          package: ${{ matrix.package }}
+          artifacts: ${{ needs.discover.outputs.prior7 }}
