@@ -160,17 +160,25 @@ build_one() {
 install_artifacts() {
   local artroot="$1"
   local pkgs=()
-  local dir
-  [[ -n "$artroot" && -d "$artroot" ]] || return 0
-  shopt -s nullglob
-  pkgs=("$artroot"/*.pkg.tar.*)
-  if ((${#pkgs[@]} == 0)); then
-    for dir in "$artroot"/*/; do
-      pkgs+=("$dir"*.pkg.tar.*)
-    done
-  fi
-  ((${#pkgs[@]})) || return 0
+  local candidate
+  for candidate in "$artroot" "$root/ci-artifacts" "${GITHUB_WORKSPACE:-}/ci-artifacts"; do
+    [[ -n "$candidate" && -d "$candidate" ]] || continue
+    mapfile -t pkgs < <(find "$candidate" -type f -name '*.pkg.tar.*' | sort)
+    ((${#pkgs[@]})) && break
+  done
   echo "===== install ${#pkgs[@]} packages from previous layers ====="
+  if ((${#pkgs[@]} == 0)); then
+    if [[ "${CI_REQUIRE_ARTIFACTS:-}" == "true" ]]; then
+      echo "previous-layer packages were required but none were found" >&2
+      for candidate in "$artroot" "$root/ci-artifacts" "${GITHUB_WORKSPACE:-}/ci-artifacts"; do
+        [[ -n "$candidate" ]] || continue
+        echo "listing $candidate" >&2
+        ls -laR "$candidate" >&2 || true
+      done
+      exit 1
+    fi
+    return 0
+  fi
   pacman -U --noconfirm --needed "${pkgs[@]}"
 }
 

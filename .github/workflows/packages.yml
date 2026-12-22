@@ -19,6 +19,11 @@ on:
       - '.github/actions/build-package/**'
   workflow_dispatch:
 
+permissions:
+  actions: read
+  contents: read
+  packages: read
+
 jobs:
   # New package: add packages/<name>/PKGBUILD. Discover reads depends and
   # makedepends, then fills these layer slots. GitHub needs a fixed job

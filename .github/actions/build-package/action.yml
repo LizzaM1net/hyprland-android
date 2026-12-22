@@ -14,18 +14,32 @@ runs:
   using: composite
   steps:
     - uses: actions/download-artifact@v4
-      if: inputs.artifacts == 'true'
+      if: ${{ inputs.artifacts == 'true' }}
       with:
         pattern: pkg-*
-        path: ${{ github.workspace }}/ci-artifacts
+        path: ci-artifacts
         merge-multiple: true
+        github-token: ${{ github.token }}
+
+    - name: Check previous-layer packages
+      if: ${{ inputs.artifacts == 'true' }}
+      shell: bash
+      run: |
+        echo "===== downloaded artifacts ====="
+        find ci-artifacts -print
+        if ! find ci-artifacts -type f -name '*.pkg.tar.*' | grep -q .; then
+          echo "no .pkg.tar.* files in ci-artifacts" >&2
+          exit 1
+        fi
 
     - name: Build ${{ inputs.package }}
       shell: bash
-      run: bash rootfs/ci-build-package.sh "${{ inputs.package }}" "${{ github.workspace }}/ci-artifacts"
+      env:
+        CI_REQUIRE_ARTIFACTS: ${{ inputs.artifacts }}
+      run: bash rootfs/ci-build-package.sh "${{ inputs.package }}" "$GITHUB_WORKSPACE/ci-artifacts"
 
     - uses: actions/upload-artifact@v4
       with:
         name: pkg-${{ inputs.package }}
-        path: out/pkgs/${{ inputs.package }}/*.pkg.tar.*
+        path: out/pkgs/${{ inputs.package }}/
         if-no-files-found: error
