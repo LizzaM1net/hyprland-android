@@ -7,7 +7,7 @@ pkgname=(qt6-base
          qt6-xcb-private-headers)
 _pkgver=6.12.1
 pkgver=${_pkgver/-/}
-pkgrel=2
+pkgrel=3
 arch=(x86_64 aarch64)
 url='https://www.qt.io'
 license=(
@@ -73,7 +73,6 @@ makedepends=(
   gst-plugins-base-libs
   gtk3
   jemalloc
-  libfbclient
   libpulse
   mariadb-libs
   ninja
@@ -86,7 +85,6 @@ makedepends=(
 optdepends=(
   'gdk-pixbuf2: GTK platform plugin'
   'gtk3: GTK platform plugin'
-  'libfbclient: Firebird/iBase driver'
   'mariadb-libs: MariaDB driver'
   'pango: GTK platform plugin'
   'perl: for syncqt'
@@ -146,6 +144,7 @@ build() {
     -DFEATURE_linuxfb=OFF \
     -DFEATURE_gbm=OFF \
     -DFEATURE_kms=OFF \
+    -DFEATURE_sql_ibase=OFF \
     -DEGLWS_LIBRARY=/usr/lib/libEGLws.so \
     -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
     -DCMAKE_MESSAGE_LOG_LEVEL=STATUS

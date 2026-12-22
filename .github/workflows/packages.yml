@@ -22,8 +22,9 @@ on:
 jobs:
   # New package: add packages/<name>/PKGBUILD. Discover reads depends and
   # makedepends, then fills these layer slots. GitHub needs a fixed job
-  # chain, so empty layers are skipped. Raise MAX_LAYERS and add a slot
-  # here if the graph grows past 8.
+  # chain, so empty layers are skipped. A later layer runs only when every
+  # earlier layer succeeded or was skipped because it was empty. Raise
+  # MAX_LAYERS and add a slot here if the graph grows past 8.
   discover:
     runs-on: ubuntu-latest
     outputs:
@@ -74,7 +75,7 @@ jobs:
 
   layer1:
     needs: [discover, layer0]
-    if: ${{ always() && needs.discover.result == 'success' && (needs.layer0.result == 'success' || needs.layer0.result == 'skipped') && needs.discover.outputs.layer1 != '[]' }}
+    if: ${{ always() && needs.discover.result == 'success' && needs.discover.outputs.layer1 != '[]' && (needs.layer0.result == 'success' || (needs.layer0.result == 'skipped' && needs.discover.outputs.layer0 == '[]')) }}
     runs-on: ubuntu-26.04-arm
     container:
       image: ghcr.io/lizzam1net/alarm-rootfs:latest
@@ -93,8 +94,8 @@ jobs:
           artifacts: ${{ needs.discover.outputs.prior1 }}
 
   layer2:
-    needs: [discover, layer1]
-    if: ${{ always() && needs.discover.result == 'success' && (needs.layer1.result == 'success' || needs.layer1.result == 'skipped') && needs.discover.outputs.layer2 != '[]' }}
+    needs: [discover, layer0, layer1]
+    if: ${{ always() && needs.discover.result == 'success' && needs.discover.outputs.layer2 != '[]' && (needs.layer0.result == 'success' || (needs.layer0.result == 'skipped' && needs.discover.outputs.layer0 == '[]')) && (needs.layer1.result == 'success' || (needs.layer1.result == 'skipped' && needs.discover.outputs.layer1 == '[]')) }}
     runs-on: ubuntu-26.04-arm
     container:
       image: ghcr.io/lizzam1net/alarm-rootfs:latest
@@ -113,8 +114,8 @@ jobs:
           artifacts: ${{ needs.discover.outputs.prior2 }}
 
   layer3:
-    needs: [discover, layer2]
-    if: ${{ always() && needs.discover.result == 'success' && (needs.layer2.result == 'success' || needs.layer2.result == 'skipped') && needs.discover.outputs.layer3 != '[]' }}
+    needs: [discover, layer0, layer1, layer2]
+    if: ${{ always() && needs.discover.result == 'success' && needs.discover.outputs.layer3 != '[]' && (needs.layer0.result == 'success' || (needs.layer0.result == 'skipped' && needs.discover.outputs.layer0 == '[]')) && (needs.layer1.result == 'success' || (needs.layer1.result == 'skipped' && needs.discover.outputs.layer1 == '[]')) && (needs.layer2.result == 'success' || (needs.layer2.result == 'skipped' && needs.discover.outputs.layer2 == '[]')) }}
     runs-on: ubuntu-26.04-arm
     container:
       image: ghcr.io/lizzam1net/alarm-rootfs:latest
@@ -133,8 +134,8 @@ jobs:
           artifacts: ${{ needs.discover.outputs.prior3 }}
 
   layer4:
-    needs: [discover, layer3]
-    if: ${{ always() && needs.discover.result == 'success' && (needs.layer3.result == 'success' || needs.layer3.result == 'skipped') && needs.discover.outputs.layer4 != '[]' }}
+    needs: [discover, layer0, layer1, layer2, layer3]
+    if: ${{ always() && needs.discover.result == 'success' && needs.discover.outputs.layer4 != '[]' && (needs.layer0.result == 'success' || (needs.layer0.result == 'skipped' && needs.discover.outputs.layer0 == '[]')) && (needs.layer1.result == 'success' || (needs.layer1.result == 'skipped' && needs.discover.outputs.layer1 == '[]')) && (needs.layer2.result == 'success' || (needs.layer2.result == 'skipped' && needs.discover.outputs.layer2 == '[]')) && (needs.layer3.result == 'success' || (needs.layer3.result == 'skipped' && needs.discover.outputs.layer3 == '[]')) }}
     runs-on: ubuntu-26.04-arm
     container:
       image: ghcr.io/lizzam1net/alarm-rootfs:latest
@@ -153,8 +154,8 @@ jobs:
           artifacts: ${{ needs.discover.outputs.prior4 }}
 
   layer5:
-    needs: [discover, layer4]
-    if: ${{ always() && needs.discover.result == 'success' && (needs.layer4.result == 'success' || needs.layer4.result == 'skipped') && needs.discover.outputs.layer5 != '[]' }}
+    needs: [discover, layer0, layer1, layer2, layer3, layer4]
+    if: ${{ always() && needs.discover.result == 'success' && needs.discover.outputs.layer5 != '[]' && (needs.layer0.result == 'success' || (needs.layer0.result == 'skipped' && needs.discover.outputs.layer0 == '[]')) && (needs.layer1.result == 'success' || (needs.layer1.result == 'skipped' && needs.discover.outputs.layer1 == '[]')) && (needs.layer2.result == 'success' || (needs.layer2.result == 'skipped' && needs.discover.outputs.layer2 == '[]')) && (needs.layer3.result == 'success' || (needs.layer3.result == 'skipped' && needs.discover.outputs.layer3 == '[]')) && (needs.layer4.result == 'success' || (needs.layer4.result == 'skipped' && needs.discover.outputs.layer4 == '[]')) }}
     runs-on: ubuntu-26.04-arm
     container:
       image: ghcr.io/lizzam1net/alarm-rootfs:latest
@@ -173,8 +174,8 @@ jobs:
           artifacts: ${{ needs.discover.outputs.prior5 }}
 
   layer6:
-    needs: [discover, layer5]
-    if: ${{ always() && needs.discover.result == 'success' && (needs.layer5.result == 'success' || needs.layer5.result == 'skipped') && needs.discover.outputs.layer6 != '[]' }}
+    needs: [discover, layer0, layer1, layer2, layer3, layer4, layer5]
+    if: ${{ always() && needs.discover.result == 'success' && needs.discover.outputs.layer6 != '[]' && (needs.layer0.result == 'success' || (needs.layer0.result == 'skipped' && needs.discover.outputs.layer0 == '[]')) && (needs.layer1.result == 'success' || (needs.layer1.result == 'skipped' && needs.discover.outputs.layer1 == '[]')) && (needs.layer2.result == 'success' || (needs.layer2.result == 'skipped' && needs.discover.outputs.layer2 == '[]')) && (needs.layer3.result == 'success' || (needs.layer3.result == 'skipped' && needs.discover.outputs.layer3 == '[]')) && (needs.layer4.result == 'success' || (needs.layer4.result == 'skipped' && needs.discover.outputs.layer4 == '[]')) && (needs.layer5.result == 'success' || (needs.layer5.result == 'skipped' && needs.discover.outputs.layer5 == '[]')) }}
     runs-on: ubuntu-26.04-arm
     container:
       image: ghcr.io/lizzam1net/alarm-rootfs:latest
@@ -193,8 +194,8 @@ jobs:
           artifacts: ${{ needs.discover.outputs.prior6 }}
 
   layer7:
-    needs: [discover, layer6]
-    if: ${{ always() && needs.discover.result == 'success' && (needs.layer6.result == 'success' || needs.layer6.result == 'skipped') && needs.discover.outputs.layer7 != '[]' }}
+    needs: [discover, layer0, layer1, layer2, layer3, layer4, layer5, layer6]
+    if: ${{ always() && needs.discover.result == 'success' && needs.discover.outputs.layer7 != '[]' && (needs.layer0.result == 'success' || (needs.layer0.result == 'skipped' && needs.discover.outputs.layer0 == '[]')) && (needs.layer1.result == 'success' || (needs.layer1.result == 'skipped' && needs.discover.outputs.layer1 == '[]')) && (needs.layer2.result == 'success' || (needs.layer2.result == 'skipped' && needs.discover.outputs.layer2 == '[]')) && (needs.layer3.result == 'success' || (needs.layer3.result == 'skipped' && needs.discover.outputs.layer3 == '[]')) && (needs.layer4.result == 'success' || (needs.layer4.result == 'skipped' && needs.discover.outputs.layer4 == '[]')) && (needs.layer5.result == 'success' || (needs.layer5.result == 'skipped' && needs.discover.outputs.layer5 == '[]')) && (needs.layer6.result == 'success' || (needs.layer6.result == 'skipped' && needs.discover.outputs.layer6 == '[]')) }}
     runs-on: ubuntu-26.04-arm
     container:
       image: ghcr.io/lizzam1net/alarm-rootfs:latest
