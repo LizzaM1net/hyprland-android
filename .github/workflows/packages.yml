@@ -273,10 +273,11 @@ jobs:
           sudo mount --bind "$GITHUB_WORKSPACE/out/root" "$GITHUB_WORKSPACE/out/root"
           mapfile -t pkgs < <(grep -vE '^[[:space:]]*(#|$)' rootfs/packages)
           sudo arch-chroot "$GITHUB_WORKSPACE/out/root" pacman -Sy --noconfirm --needed "${pkgs[@]}"
-          sudo mkdir -p "$GITHUB_WORKSPACE/out/root/tmp/pkgs"
-          sudo cp "$GITHUB_WORKSPACE/ci-artifacts"/*.pkg.tar.* "$GITHUB_WORKSPACE/out/root/tmp/pkgs/"
-          sudo arch-chroot "$GITHUB_WORKSPACE/out/root" bash -c 'pacman -U --noconfirm /tmp/pkgs/*.pkg.tar.*'
-          sudo rm -rf "$GITHUB_WORKSPACE/out/root/tmp/pkgs" "$GITHUB_WORKSPACE/out/root/var/cache/pacman/pkg/"*
+          # arch-chroot mounts a tmpfs on /tmp, so the packages cannot live there.
+          sudo mkdir -p "$GITHUB_WORKSPACE/out/root/var/cache/ci-pkgs"
+          sudo cp "$GITHUB_WORKSPACE/ci-artifacts"/*.pkg.tar.* "$GITHUB_WORKSPACE/out/root/var/cache/ci-pkgs/"
+          sudo arch-chroot "$GITHUB_WORKSPACE/out/root" bash -c 'pacman -U --noconfirm /var/cache/ci-pkgs/*.pkg.tar.*'
+          sudo rm -rf "$GITHUB_WORKSPACE/out/root/var/cache/ci-pkgs" "$GITHUB_WORKSPACE/out/root/var/cache/pacman/pkg/"*
           sudo tar --numeric-owner -C "$GITHUB_WORKSPACE/out/root" -czf "$GITHUB_WORKSPACE/out/hyprland-android-rootfs-aarch64.tar.gz" .
           sudo umount "$GITHUB_WORKSPACE/out/root"
 
