@@ -7,6 +7,7 @@ on:
       - 'ws-egl/**'
       - 'rootfs/ci-build-package.sh'
       - 'rootfs/ci-discover-layers.py'
+      - 'rootfs/packages'
       - '.github/workflows/packages.yml'
       - '.github/actions/build-package/**'
   pull_request:
@@ -15,6 +16,7 @@ on:
       - 'ws-egl/**'
       - 'rootfs/ci-build-package.sh'
       - 'rootfs/ci-discover-layers.py'
+      - 'rootfs/packages'
       - '.github/workflows/packages.yml'
       - '.github/actions/build-package/**'
   workflow_dispatch:
@@ -51,7 +53,7 @@ jobs:
       prior6: ${{ steps.layers.outputs.prior6 }}
       prior7: ${{ steps.layers.outputs.prior7 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - id: layers
         env:
@@ -72,7 +74,7 @@ jobs:
       matrix:
         package: ${{ fromJson(needs.discover.outputs.layer0 == '[]' && '["__idle__"]' || needs.discover.outputs.layer0) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/build-package
         with:
           package: ${{ matrix.package }}
@@ -92,7 +94,7 @@ jobs:
       matrix:
         package: ${{ fromJson(needs.discover.outputs.layer1 == '[]' && '["__idle__"]' || needs.discover.outputs.layer1) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/build-package
         with:
           package: ${{ matrix.package }}
@@ -112,7 +114,7 @@ jobs:
       matrix:
         package: ${{ fromJson(needs.discover.outputs.layer2 == '[]' && '["__idle__"]' || needs.discover.outputs.layer2) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/build-package
         with:
           package: ${{ matrix.package }}
@@ -132,7 +134,7 @@ jobs:
       matrix:
         package: ${{ fromJson(needs.discover.outputs.layer3 == '[]' && '["__idle__"]' || needs.discover.outputs.layer3) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/build-package
         with:
           package: ${{ matrix.package }}
@@ -152,7 +154,7 @@ jobs:
       matrix:
         package: ${{ fromJson(needs.discover.outputs.layer4 == '[]' && '["__idle__"]' || needs.discover.outputs.layer4) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/build-package
         with:
           package: ${{ matrix.package }}
@@ -172,7 +174,7 @@ jobs:
       matrix:
         package: ${{ fromJson(needs.discover.outputs.layer5 == '[]' && '["__idle__"]' || needs.discover.outputs.layer5) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/build-package
         with:
           package: ${{ matrix.package }}
@@ -192,7 +194,7 @@ jobs:
       matrix:
         package: ${{ fromJson(needs.discover.outputs.layer6 == '[]' && '["__idle__"]' || needs.discover.outputs.layer6) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/build-package
         with:
           package: ${{ matrix.package }}
@@ -212,8 +214,69 @@ jobs:
       matrix:
         package: ${{ fromJson(needs.discover.outputs.layer7 == '[]' && '["__idle__"]' || needs.discover.outputs.layer7) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/build-package
         with:
           package: ${{ matrix.package }}
           artifacts: ${{ needs.discover.outputs.prior7 }}
+
+  # Start from the published alarm-rootfs image: it is already Arch ARM
+  # base with pacman. docker export writes that tree without /proc, /sys
+  # or /dev. Extra packages are installed with pacman inside arch-chroot.
+  rootfs:
+    needs: [discover, layer0, layer1, layer2, layer3, layer4, layer5, layer6, layer7]
+    if: ${{ always() && needs.discover.result == 'success' && needs.discover.outputs.layer_count != '0' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pkg-*
+          path: ci-artifacts
+          merge-multiple: true
+          github-token: ${{ github.token }}
+
+      - name: Check built packages
+        run: |
+          echo "===== downloaded artifacts ====="
+          find ci-artifacts -print
+          if ! find ci-artifacts -type f -name '*.pkg.tar.*' | grep -q .; then
+            echo "no .pkg.tar.* files in ci-artifacts" >&2
+            exit 1
+          fi
+
+      - name: Install arch-chroot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y arch-install-scripts
+
+      - name: Export alarm-rootfs
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker pull ghcr.io/lizzam1net/alarm-rootfs:latest
+          cid="$(docker create ghcr.io/lizzam1net/alarm-rootfs:latest)"
+          docker export "$cid" -o "$GITHUB_WORKSPACE/out/alarm-rootfs.tar"
+          docker rm "$cid"
+
+      - name: Assemble rootfs
+        run: |
+          sudo mkdir -p "$GITHUB_WORKSPACE/out/root"
+          sudo tar --numeric-owner -C "$GITHUB_WORKSPACE/out/root" -xf "$GITHUB_WORKSPACE/out/alarm-rootfs.tar"
+          mapfile -t pkgs < <(grep -vE '^[[:space:]]*(#|$)' rootfs/packages)
+          sudo arch-chroot "$GITHUB_WORKSPACE/out/root" pacman -Sy --noconfirm --needed "${pkgs[@]}"
+          sudo mkdir -p "$GITHUB_WORKSPACE/out/root/tmp/pkgs"
+          sudo cp "$GITHUB_WORKSPACE/ci-artifacts"/*.pkg.tar.* "$GITHUB_WORKSPACE/out/root/tmp/pkgs/"
+          sudo arch-chroot "$GITHUB_WORKSPACE/out/root" bash -c 'pacman -U --noconfirm /tmp/pkgs/*.pkg.tar.*'
+          sudo rm -rf "$GITHUB_WORKSPACE/out/root/tmp/pkgs" "$GITHUB_WORKSPACE/out/root/var/cache/pacman/pkg/"*
+          sudo tar --numeric-owner -C "$GITHUB_WORKSPACE/out/root" -czf "$GITHUB_WORKSPACE/out/hyprland-android-rootfs-aarch64.tar.gz" .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hyprland-android-rootfs-aarch64.tar.gz
+          path: out/hyprland-android-rootfs-aarch64.tar.gz
+          archive: false
+          if-no-files-found: error

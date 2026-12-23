@@ -13,7 +13,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       if: ${{ inputs.artifacts == 'true' }}
       with:
         pattern: pkg-*
@@ -38,7 +38,7 @@ runs:
         CI_REQUIRE_ARTIFACTS: ${{ inputs.artifacts }}
       run: bash rootfs/ci-build-package.sh "${{ inputs.package }}" "$GITHUB_WORKSPACE/ci-artifacts"
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: pkg-${{ inputs.package }}
         path: out/pkgs/${{ inputs.package }}/
