@@ -71,8 +71,9 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker pull ghcr.io/lizzam1net/alarm-rootfs:latest
-          digest="$(docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/lizzam1net/alarm-rootfs:latest)"
+          # discover runs on amd64; alarm-rootfs is linux/arm64 only.
+          digest="$(docker buildx imagetools inspect ghcr.io/lizzam1net/alarm-rootfs:latest | awk '/^Digest:/ { print $2; exit }')"
+          test -n "$digest"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - id: hashes
