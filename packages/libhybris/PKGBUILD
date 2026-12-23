@@ -51,13 +51,14 @@ prepare() {
 	# pthread_getspecific(0) was forced to NULL. glibc issues 0 as a real
 	# key, and BoringSSL stores its FIPS counter there. The unlock then
 	# sees a fresh zero counter and abort()s while libandroid is loading.
-	patch -p1 -d libhybris -i pthread-key0.patch
+	# patch -d changes into the tree first, so the patch path must be absolute.
+	patch -p1 -d libhybris -i "$srcdir/pthread-key0.patch"
 	# Q linker gives every library a static TLS offset and then abort()s
 	# when eglGetDisplay dlcloses one. See static-tls.patch.
-	patch -p1 -d libhybris -i static-tls.patch
+	patch -p1 -d libhybris -i "$srcdir/static-tls.patch"
 	# glibc threads have no bionic TLS slot 1 (errno block pointer); wrap
 	# vendor pthread_create entries + main thread. See pthread-create-tls.patch.
-	patch -p1 -d libhybris -i pthread-create-tls.patch
+	patch -p1 -d libhybris -i "$srcdir/pthread-create-tls.patch"
 }
 
 build() {
