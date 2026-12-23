@@ -58,8 +58,6 @@ jobs:
       - id: layers
         env:
           MAX_LAYERS: "8"
-          # Temporary: skip Qt while debugging the rootfs job.
-          SKIP_PACKAGES: qt6-base
         run: python3 rootfs/ci-discover-layers.py
 
   layer0:

@@ -1,0 +1,25 @@
+# Phone session files: Hyprland config, chroot environment, quickshell UI.
+pkgname=hypr-session
+pkgver=1.0
+pkgrel=1
+pkgdesc='Hyprland phone session config, environment, and quickshell UI'
+arch=(any)
+license=(MIT)
+depends=(hyprland hyprpaper quickshell)
+source=()
+sha256sums=()
+
+package() {
+	install -Dm644 "$startdir/session-env.sh" \
+		"$pkgdir/etc/profile.d/hypr-session.sh"
+	install -Dm644 "$startdir/hyprland-phone.lua" \
+		"$pkgdir/usr/share/hypr/hyprland-phone.lua"
+	install -Dm755 "$startdir/shell/shell.sh" \
+		"$pkgdir/usr/share/hypr/shell/shell.sh"
+	install -Dm644 -t "$pkgdir/usr/share/hypr/shell" \
+		"$startdir/shell/shell.qml" \
+		"$startdir/shell/NavigationBar.qml" \
+		"$startdir/shell/PowerMenu.qml" \
+		"$startdir/shell/Screenshot.qml" \
+		"$startdir/shell/StatusBar.qml"
+}
