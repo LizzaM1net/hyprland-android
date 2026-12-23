@@ -268,6 +268,9 @@ jobs:
         run: |
           sudo mkdir -p "$GITHUB_WORKSPACE/out/root"
           sudo tar --numeric-owner -C "$GITHUB_WORKSPACE/out/root" -xf "$GITHUB_WORKSPACE/out/alarm-rootfs.tar"
+          # pacman needs the chroot root to be a mountpoint, otherwise it
+          # cannot read the cache filesystem and reports no free space.
+          sudo mount --bind "$GITHUB_WORKSPACE/out/root" "$GITHUB_WORKSPACE/out/root"
           mapfile -t pkgs < <(grep -vE '^[[:space:]]*(#|$)' rootfs/packages)
           sudo arch-chroot "$GITHUB_WORKSPACE/out/root" pacman -Sy --noconfirm --needed "${pkgs[@]}"
           sudo mkdir -p "$GITHUB_WORKSPACE/out/root/tmp/pkgs"
@@ -275,6 +278,7 @@ jobs:
           sudo arch-chroot "$GITHUB_WORKSPACE/out/root" bash -c 'pacman -U --noconfirm /tmp/pkgs/*.pkg.tar.*'
           sudo rm -rf "$GITHUB_WORKSPACE/out/root/tmp/pkgs" "$GITHUB_WORKSPACE/out/root/var/cache/pacman/pkg/"*
           sudo tar --numeric-owner -C "$GITHUB_WORKSPACE/out/root" -czf "$GITHUB_WORKSPACE/out/hyprland-android-rootfs-aarch64.tar.gz" .
+          sudo umount "$GITHUB_WORKSPACE/out/root"
 
       - uses: actions/upload-artifact@v7
         with:
