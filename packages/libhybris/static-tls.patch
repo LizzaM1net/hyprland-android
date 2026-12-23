@@ -1,6 +1,6 @@
 --- a/hybris/common/q/linker_tls.cpp
 +++ b/hybris/common/q/linker_tls.cpp
-@@ -90,7 +90,11 @@
+@@ -90,8 +90,11 @@
  
    soinfo_tls* si_tls = si->get_tls();
    TlsModule& mod = g_tls_modules[__tls_module_id_to_idx(si_tls->module_id)];

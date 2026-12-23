@@ -7,6 +7,8 @@ on:
       - 'ws-egl/**'
       - 'rootfs/ci-build-package.sh'
       - 'rootfs/ci-discover-layers.py'
+      - 'rootfs/ci-package-hash.py'
+      - 'rootfs/ci-cache-prune.py'
       - 'rootfs/packages'
       - '.github/workflows/packages.yml'
       - '.github/actions/build-package/**'
@@ -16,13 +18,15 @@ on:
       - 'ws-egl/**'
       - 'rootfs/ci-build-package.sh'
       - 'rootfs/ci-discover-layers.py'
+      - 'rootfs/ci-package-hash.py'
+      - 'rootfs/ci-cache-prune.py'
       - 'rootfs/packages'
       - '.github/workflows/packages.yml'
       - '.github/actions/build-package/**'
   workflow_dispatch:
 
 permissions:
-  actions: read
+  actions: write
   contents: read
   packages: read
 
@@ -52,6 +56,8 @@ jobs:
       prior5: ${{ steps.layers.outputs.prior5 }}
       prior6: ${{ steps.layers.outputs.prior6 }}
       prior7: ${{ steps.layers.outputs.prior7 }}
+      hashes: ${{ steps.hashes.outputs.hashes }}
+      alarm_digest: ${{ steps.image.outputs.digest }}
     steps:
       - uses: actions/checkout@v7
 
@@ -59,6 +65,20 @@ jobs:
         env:
           MAX_LAYERS: "8"
         run: python3 rootfs/ci-discover-layers.py
+
+      - id: image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker pull ghcr.io/lizzam1net/alarm-rootfs:latest
+          digest="$(docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/lizzam1net/alarm-rootfs:latest)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - id: hashes
+        env:
+          ALARM_ROOTFS_DIGEST: ${{ steps.image.outputs.digest }}
+        run: python3 rootfs/ci-package-hash.py
 
   layer0:
     needs: discover
@@ -79,6 +99,7 @@ jobs:
         with:
           package: ${{ matrix.package }}
           artifacts: ${{ needs.discover.outputs.prior0 }}
+          cache-key: pkg-${{ matrix.package }}-${{ fromJson(needs.discover.outputs.hashes)[matrix.package] }}
 
   layer1:
     needs: [discover, layer0]
@@ -99,6 +120,7 @@ jobs:
         with:
           package: ${{ matrix.package }}
           artifacts: ${{ needs.discover.outputs.prior1 }}
+          cache-key: pkg-${{ matrix.package }}-${{ fromJson(needs.discover.outputs.hashes)[matrix.package] }}
 
   layer2:
     needs: [discover, layer0, layer1]
@@ -119,6 +141,7 @@ jobs:
         with:
           package: ${{ matrix.package }}
           artifacts: ${{ needs.discover.outputs.prior2 }}
+          cache-key: pkg-${{ matrix.package }}-${{ fromJson(needs.discover.outputs.hashes)[matrix.package] }}
 
   layer3:
     needs: [discover, layer0, layer1, layer2]
@@ -139,6 +162,7 @@ jobs:
         with:
           package: ${{ matrix.package }}
           artifacts: ${{ needs.discover.outputs.prior3 }}
+          cache-key: pkg-${{ matrix.package }}-${{ fromJson(needs.discover.outputs.hashes)[matrix.package] }}
 
   layer4:
     needs: [discover, layer0, layer1, layer2, layer3]
@@ -159,6 +183,7 @@ jobs:
         with:
           package: ${{ matrix.package }}
           artifacts: ${{ needs.discover.outputs.prior4 }}
+          cache-key: pkg-${{ matrix.package }}-${{ fromJson(needs.discover.outputs.hashes)[matrix.package] }}
 
   layer5:
     needs: [discover, layer0, layer1, layer2, layer3, layer4]
@@ -179,6 +204,7 @@ jobs:
         with:
           package: ${{ matrix.package }}
           artifacts: ${{ needs.discover.outputs.prior5 }}
+          cache-key: pkg-${{ matrix.package }}-${{ fromJson(needs.discover.outputs.hashes)[matrix.package] }}
 
   layer6:
     needs: [discover, layer0, layer1, layer2, layer3, layer4, layer5]
@@ -199,6 +225,7 @@ jobs:
         with:
           package: ${{ matrix.package }}
           artifacts: ${{ needs.discover.outputs.prior6 }}
+          cache-key: pkg-${{ matrix.package }}-${{ fromJson(needs.discover.outputs.hashes)[matrix.package] }}
 
   layer7:
     needs: [discover, layer0, layer1, layer2, layer3, layer4, layer5, layer6]
@@ -219,6 +246,23 @@ jobs:
         with:
           package: ${{ matrix.package }}
           artifacts: ${{ needs.discover.outputs.prior7 }}
+          cache-key: pkg-${{ matrix.package }}-${{ fromJson(needs.discover.outputs.hashes)[matrix.package] }}
+
+  prune-cache:
+    needs: [discover, layer0, layer1, layer2, layer3, layer4, layer5, layer6, layer7]
+    if: ${{ always() && needs.discover.result == 'success' && needs.discover.outputs.layer_count != '0' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Delete stale package caches
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PACKAGE_HASHES_JSON: ${{ needs.discover.outputs.hashes }}
+        run: python3 rootfs/ci-cache-prune.py
 
   # Start from the published alarm-rootfs image: it is already Arch ARM
   # base with pacman. docker export writes that tree without /proc, /sys
@@ -285,3 +329,4 @@ jobs:
           path: out/hyprland-android-rootfs-aarch64.tar.gz
           archive: false
           if-no-files-found: error
+

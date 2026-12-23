@@ -14,7 +14,7 @@
 # Those are HAL wrappers. This tree already has its own Wayland EGL path.
 pkgname=libhybris
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc='Bionic compatibility layer: load Android libraries into a glibc process'
 arch=(aarch64)
 url='https://github.com/libhybris/libhybris'
@@ -29,7 +29,8 @@ source=('git+https://github.com/libhybris/libhybris.git'
         nativewindow.map
         hybris-probe.c
         pthread-key0.patch
-        static-tls.patch)
+        static-tls.patch
+        pthread-create-tls.patch)
 sha256sums=('SKIP'
             '48fb8b3c488fbe706bb59dec67ce6b78be926e9f28857a40b208c0d1e88df2a6'
             '7a7234171432c46ba472def5cf5ca9111147c30db143622d545c9d1c44d582b0'
@@ -38,7 +39,8 @@ sha256sums=('SKIP'
             '6e8bea0ff8f1a1837d2e64c3c7faab4a9336cf2001706bab52de57d97866d966'
             '2c72b94d4472fb0fefc37c934303551504aa814e1772cb7a0fcfa7eba53f08df'
             '2e06b95dbfe415110acf0cf0ae9bdb94993ec06a6b18a691cc63f3202bec1540'
-            'd5bcac8a79b12254bbcfeea7408b76c1c3ba703684ae17d851ebd299f9fb064d')
+            '318ca9d2731a192ac802a6cf57692891e498d398da170fd02e0d6a00a99a666e'
+            '9818b7019cac1c30c5059bb74d3f9059f933206126421b64aa6f8aae97fd4b0a')
 
 prepare() {
 	mkdir -p android-headers/cutils
@@ -46,19 +48,19 @@ prepare() {
 	# common/native_handle.c is the AOSP libcutils implementation. The NDK
 	# does not ship cutils/native_handle.h, so the struct lives with this package.
 	cp native_handle.h android-headers/cutils/
-}
-
-build() {
 	# pthread_getspecific(0) was forced to NULL. glibc issues 0 as a real
 	# key, and BoringSSL stores its FIPS counter there. The unlock then
 	# sees a fresh zero counter and abort()s while libandroid is loading.
-	patch -N -r - -p1 -d "$srcdir/libhybris" -i "$startdir/pthread-key0.patch" || true
+	patch -p1 -d libhybris -i pthread-key0.patch
 	# Q linker gives every library a static TLS offset and then abort()s
 	# when eglGetDisplay dlcloses one. See static-tls.patch.
-	patch -N -r - -p1 -d "$srcdir/libhybris" -i "$startdir/static-tls.patch" || true
+	patch -p1 -d libhybris -i static-tls.patch
 	# glibc threads have no bionic TLS slot 1 (errno block pointer); wrap
 	# vendor pthread_create entries + main thread. See pthread-create-tls.patch.
-	patch -N -r - -p1 -d "$srcdir/libhybris" -i "$startdir/pthread-create-tls.patch" || true
+	patch -p1 -d libhybris -i pthread-create-tls.patch
+}
+
+build() {
 	cd libhybris/hybris
 	./autogen.sh
 	# arm64 selects the 64-bit linker. Headers at 11.0.0 turn on the Q

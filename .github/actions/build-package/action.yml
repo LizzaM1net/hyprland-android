@@ -1,5 +1,5 @@
 name: Build one package
-description: Install previous-layer artifacts if needed, build one packages/<name> tree, upload the result.
+description: Restore a cached package when the input hash matches, otherwise install previous-layer artifacts, build packages/<name>, save the cache, and upload the result.
 
 inputs:
   package:
@@ -9,12 +9,34 @@ inputs:
     description: Download pkg-* artifacts from earlier layers
     required: false
     default: "false"
+  cache-key:
+    description: Exact actions/cache key for this package build
+    required: true
 
 runs:
   using: composite
   steps:
+    - uses: actions/cache/restore@v6
+      id: cache
+      with:
+        path: out/pkgs/${{ inputs.package }}
+        key: ${{ inputs.cache-key }}
+
+    - name: Check restored package
+      id: cached
+      shell: bash
+      run: |
+        if [[ "${{ steps.cache.outputs.cache-hit }}" == "true" ]] \
+          && find "out/pkgs/${{ inputs.package }}" -type f -name '*.pkg.tar.*' | grep -q .; then
+          echo "cache hit for ${{ inputs.cache-key }}"
+          find "out/pkgs/${{ inputs.package }}" -print
+          echo "hit=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "hit=false" >> "$GITHUB_OUTPUT"
+        fi
+
     - uses: actions/download-artifact@v8
-      if: ${{ inputs.artifacts == 'true' }}
+      if: ${{ inputs.artifacts == 'true' && steps.cached.outputs.hit != 'true' }}
       with:
         pattern: pkg-*
         path: ci-artifacts
@@ -22,7 +44,7 @@ runs:
         github-token: ${{ github.token }}
 
     - name: Check previous-layer packages
-      if: ${{ inputs.artifacts == 'true' }}
+      if: ${{ inputs.artifacts == 'true' && steps.cached.outputs.hit != 'true' }}
       shell: bash
       run: |
         echo "===== downloaded artifacts ====="
@@ -33,10 +55,17 @@ runs:
         fi
 
     - name: Build ${{ inputs.package }}
+      if: ${{ steps.cached.outputs.hit != 'true' }}
       shell: bash
       env:
         CI_REQUIRE_ARTIFACTS: ${{ inputs.artifacts }}
       run: bash rootfs/ci-build-package.sh "${{ inputs.package }}" "$GITHUB_WORKSPACE/ci-artifacts"
+
+    - uses: actions/cache/save@v6
+      if: ${{ steps.cached.outputs.hit != 'true' }}
+      with:
+        path: out/pkgs/${{ inputs.package }}
+        key: ${{ inputs.cache-key }}
 
     - uses: actions/upload-artifact@v7
       with:
