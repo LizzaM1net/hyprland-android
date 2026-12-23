@@ -58,6 +58,8 @@ jobs:
       - id: layers
         env:
           MAX_LAYERS: "8"
+          # Temporary: skip Qt while debugging the rootfs job.
+          SKIP_PACKAGES: qt6-base
         run: python3 rootfs/ci-discover-layers.py
 
   layer0:
@@ -258,7 +260,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/out"
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker pull ghcr.io/lizzam1net/alarm-rootfs:latest
-          cid="$(docker create ghcr.io/lizzam1net/alarm-rootfs:latest)"
+          cid="$(docker create ghcr.io/lizzam1net/alarm-rootfs:latest /bin/true)"
           docker export "$cid" -o "$GITHUB_WORKSPACE/out/alarm-rootfs.tar"
           docker rm "$cid"
 

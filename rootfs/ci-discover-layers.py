@@ -159,6 +159,22 @@ def load_packages(root: Path) -> tuple[dict[str, dict], dict[str, str]]:
                 owner[alias] = directory
     if not packages:
         raise SystemExit("no packages/*/PKGBUILD found")
+    skip = {name for name in os.environ.get("SKIP_PACKAGES", "").split() if name}
+    if skip:
+        changed = True
+        while changed:
+            changed = False
+            for directory, meta in list(packages.items()):
+                if directory in skip:
+                    continue
+                if any(owner.get(dep) in skip for dep in meta["deps"]):
+                    skip.add(directory)
+                    changed = True
+        for directory in skip:
+            packages.pop(directory, None)
+        owner = {alias: directory for alias, directory in owner.items() if directory in packages}
+        if not packages:
+            raise SystemExit("SKIP_PACKAGES removed every package")
     return packages, owner
 
 
